@@ -554,11 +554,12 @@ describe('Contact', () => {
       expect(blocks.length).toBe(0);
     });
 
-    it('builds half-hour time options from 6am to 9pm', () => {
+    it('builds half-hour time options from 6am to 11:30pm, then the end of the day', () => {
       const c = build();
       const options = (c as unknown as { timeOptions: { value: string; label: string }[] }).timeOptions;
       expect(options[0]).toEqual({ value: '06:00', label: '6:00 AM' });
-      expect(options.at(-1)).toEqual({ value: '21:00', label: '9:00 PM' });
+      expect(options.at(-2)).toEqual({ value: '23:30', label: '11:30 PM' });
+      expect(options.at(-1)).toEqual({ value: '23:59', label: '11:59 PM' });
     });
   });
 

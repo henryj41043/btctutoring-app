@@ -190,6 +190,38 @@ describe('ManageScheduleDialog', () => {
       expect(c.errorMessage).toContain('day and start time');
     });
 
+    it('offers start times from 6:00 AM to 11:00 PM in 15-minute steps', () => {
+      const options = primedCreate().timeOptions;
+      expect(options[0]).toEqual({value: '06:00', label: '6:00 AM'});
+      expect(options.at(-1)).toEqual({value: '23:00', label: '11:00 PM'});
+      expect(options.find(o => o.value === '22:00')!.label).toBe('10:00 PM');
+      expect(options).toHaveLength(69);
+    });
+
+    it('blocks a session that would reach midnight, and allows one that ends just before', () => {
+      // def: 60-minute sessions. 11:00 PM + 60 min = midnight: refused.
+      const c = primedCreate();
+      c.scheduleSlots = [
+        {weekday: Weekday.MONDAY, start_time: '10:00'},
+        {weekday: Weekday.WEDNESDAY, start_time: '23:00'},
+      ];
+      c.save();
+      expect(c.hasError).toBe(true);
+      expect(c.errorMessage).toBe('A session must end before midnight. Please choose an earlier start time.');
+      expect(scheduleService.findScheduleClash).not.toHaveBeenCalled();
+      expect(scheduleService.createSchedule).not.toHaveBeenCalled();
+
+      // 10:45 PM + 60 min = 11:45 PM: fine (the client's 10-11 PM case too).
+      scheduleService.createSchedule.mockReturnValue(of({id: 's-1'} as Student));
+      c.scheduleSlots = [
+        {weekday: Weekday.MONDAY, start_time: '22:00'},
+        {weekday: Weekday.WEDNESDAY, start_time: '22:45'},
+      ];
+      c.save();
+      expect(c.hasError).toBe(false);
+      expect(scheduleService.createSchedule).toHaveBeenCalledTimes(1);
+    });
+
     it('blocks when a start date is missing in create mode', () => {
       const c = primedCreate();
       c.startDate = undefined;
@@ -842,6 +874,19 @@ describe('ManageScheduleDialog', () => {
       c.save();
       expect(c.errorMessage).toBe('Please choose a date and start time for every first-week session.');
       expect(scheduleService.createSchedule).not.toHaveBeenCalled();
+    });
+
+    it('blocks a first-week session that would reach midnight', () => {
+      const c = primed();
+      c.firstWeek = [{date: new Date(2026, 8, 12), start_time: '23:00', length_min: null, tutor_id: null}];
+      c.save();
+      expect(c.errorMessage).toBe('A session must end before midnight. Please choose an earlier start time.');
+      expect(scheduleService.createSchedule).not.toHaveBeenCalled();
+      // 59 minutes past 11:00 PM is the last minute of the day: allowed.
+      c.firstWeek = [{date: new Date(2026, 8, 12), start_time: '23:00', length_min: 59, tutor_id: null}];
+      c.save();
+      expect(c.hasError).toBe(false);
+      expect(scheduleService.createSchedule).toHaveBeenCalledTimes(1);
     });
 
     it('blocks a date outside the start week', () => {
