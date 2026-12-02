@@ -1,14 +1,19 @@
 import {FormBuilder} from '@angular/forms';
-import {buildTimeOptions, createAvailabilityGroup} from './availability-forms';
+import {buildTimeOptions, createAvailabilityGroup, END_OF_DAY} from './availability-forms';
 import {Weekday} from '../enums/weekday.enum';
 
 describe('availability-forms', () => {
   describe('buildTimeOptions', () => {
-    it('spans 6:00 AM to 9:00 PM in 30-minute steps', () => {
+    it('spans 6:00 AM to 11:30 PM in 30-minute steps, then the end of the day', () => {
       const options = buildTimeOptions();
-      expect(options).toHaveLength(31);
+      expect(options).toHaveLength(37);
       expect(options[0]).toEqual({value: '06:00', label: '6:00 AM'});
-      expect(options.at(-1)).toEqual({value: '21:00', label: '9:00 PM'});
+      expect(options.at(-2)).toEqual({value: '23:30', label: '11:30 PM'});
+      expect(options.at(-1)).toEqual({value: END_OF_DAY, label: '11:59 PM'});
+      expect(END_OF_DAY).toBe('23:59');
+      expect(options.find(o => o.value === '22:00')!.label).toBe('10:00 PM');
+      // Values stay in ascending order (the list is shown as built).
+      expect(options.map(o => o.value)).toEqual([...options.map(o => o.value)].sort());
     });
 
     it('formats noon and half-hours in 12-hour labels', () => {

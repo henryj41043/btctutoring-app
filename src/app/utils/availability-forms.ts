@@ -1,10 +1,17 @@
 import {FormBuilder, FormGroup, Validators} from '@angular/forms';
 import {AvailabilityBlock} from '../models/availability-block.model';
 
-/** 30-min increments from 6:00 AM to 9:00 PM as { value: 'HH:mm', label: '1:00 PM' }. */
+/** The last time of day a block can end at: a lesson may run up to (not past) midnight. */
+export const END_OF_DAY = '23:59';
+
+/**
+ * 30-min increments from 6:00 AM to 11:30 PM as { value: 'HH:mm', label:
+ * '1:00 PM' }, then 11:59 PM so a block can run to the end of the day
+ * (late lessons: client 2026-11-23).
+ */
 export function buildTimeOptions(): {value: string; label: string}[] {
   const options: {value: string; label: string}[] = [];
-  for (let minutes = 6 * 60; minutes <= 21 * 60; minutes += 30) {
+  for (let minutes = 6 * 60; minutes <= 23 * 60 + 30; minutes += 30) {
     const h24 = Math.floor(minutes / 60);
     const m = minutes % 60;
     const value = `${h24.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
@@ -13,6 +20,7 @@ export function buildTimeOptions(): {value: string; label: string}[] {
     const label = `${h12}:${m.toString().padStart(2, '0')} ${period}`;
     options.push({value, label});
   }
+  options.push({value: END_OF_DAY, label: '11:59 PM'});
   return options;
 }
 

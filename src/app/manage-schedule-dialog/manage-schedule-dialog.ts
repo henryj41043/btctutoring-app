@@ -38,6 +38,10 @@ import {StaffStatus} from '../enums/staff-status.enum';
 import {Service} from '../enums/service.enum';
 
 /** Data needed to open the Manage Schedule dialog. */
+/** The latest weekly start time offered: 11:00 PM (client 2026-11-23, late lessons). */
+const LATEST_START_MIN = 23 * 60;
+const PAST_MIDNIGHT_MESSAGE = 'A session must end before midnight. Please choose an earlier start time.';
+
 export interface ManageScheduleDialogData {
   student: Student;
   tutor?: Contact;
@@ -145,7 +149,7 @@ export class ManageScheduleDialog implements OnInit {
 
   readonly weekdayOptions: Weekday[] = Object.values(Weekday);
   readonly weekdayLabels = WEEKDAY_LABELS;
-  /** 15-min increments 6:00 AM–9:00 PM as { value: 'HH:mm', label: '1:00 PM' }. */
+  /** 15-min increments 6:00 AM–11:00 PM as { value: 'HH:mm', label: '1:00 PM' }. */
   readonly timeOptions: {value: string; label: string}[] = this.buildTimeOptions();
   /** Per-slot length choices for CUSTOM packages (minutes). */
   readonly lengthOptions: number[] = [15, 30, 45, 60, 75, 90, 105, 120];
@@ -238,6 +242,9 @@ export class ManageScheduleDialog implements OnInit {
       const day = new Date(row.date.getFullYear(), row.date.getMonth(), row.date.getDate());
       if (day < min || day > max) {
         return 'A first-week session must fall within seven days of the start date.';
+      }
+      if (this.runsPastMidnight(row.start_time, row.length_min ?? this.def!.sessionLengthMin)) {
+        return PAST_MIDNIGHT_MESSAGE;
       }
       const month = `${day.getMonth() + 1}`.padStart(2, '0');
       const date = `${day.getFullYear()}-${month}-${`${day.getDate()}`.padStart(2, '0')}`;
@@ -407,6 +414,10 @@ export class ManageScheduleDialog implements OnInit {
       this.fail('Please choose a day and start time for every session.');
       return;
     }
+    if (this.scheduleSlots.some(s => this.runsPastMidnight(s.start_time, this.lengthOf(s.length_min)))) {
+      this.fail(PAST_MIDNIGHT_MESSAGE);
+      return;
+    }
 
     const firstWeek = this.firstWeekSessions();
     if (typeof firstWeek === 'string') {
@@ -421,10 +432,7 @@ export class ManageScheduleDialog implements OnInit {
     const slots: ScheduleSlot[] = this.scheduleSlots.map(s => ({
       weekday: s.weekday as Weekday,
       start_time: s.start_time,
-      end_time: this.scheduleService.addMinutesToTime(
-        s.start_time,
-        (this.isCustomPackage ? s.length_min : null) ?? this.def!.sessionLengthMin,
-      ),
+      end_time: this.scheduleService.addMinutesToTime(s.start_time, this.lengthOf(s.length_min)),
       ...(s.tutor_id ? {tutor_id: s.tutor_id} : {}),
     }));
 
@@ -630,6 +638,19 @@ export class ManageScheduleDialog implements OnInit {
       });
   }
 
+  /** A weekly slot's length: its own on a CUSTOM package, else the package's. */
+  private lengthOf(own: number | null | undefined): number {
+    return (this.isCustomPackage ? own : null) ?? this.def!.sessionLengthMin;
+  }
+
+  /**
+   * True when a lesson starting at `start` ('HH:mm') would reach midnight: a
+   * slot's end is a time of the SAME day, so it must stay before 12:00 AM.
+   */
+  private runsPastMidnight(start: string, lengthMin: number): boolean {
+    return this.scheduleService.timeStringToMinutes(start) + lengthMin >= 24 * 60;
+  }
+
   private fail(message: string): void {
     this.errorMessage = message;
     this.hasError = true;
@@ -637,7 +658,7 @@ export class ManageScheduleDialog implements OnInit {
 
   private buildTimeOptions(): {value: string; label: string}[] {
     const options: {value: string; label: string}[] = [];
-    for (let minutes = 6 * 60; minutes <= 21 * 60; minutes += 15) {
+    for (let minutes = 6 * 60; minutes <= LATEST_START_MIN; minutes += 15) {
       const h24 = Math.floor(minutes / 60);
       const m = minutes % 60;
       const value = `${h24.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;

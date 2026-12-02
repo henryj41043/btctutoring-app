@@ -379,7 +379,7 @@ export class Contact implements OnInit {
   // ── Tutoring availability ────────────────────────────────────────────────
   protected readonly weekdayOptions: Weekday[] = Object.values(Weekday);
   protected readonly weekdayLabels = WEEKDAY_LABELS;
-  /** 30-min increments from 6:00 AM to 9:00 PM as { value: 'HH:mm', label: '1:00 PM' }. */
+  /** 30-min increments from 6:00 AM to 11:30 PM, then 11:59 PM, as { value: 'HH:mm', label: '1:00 PM' }. */
   protected readonly timeOptions: { value: string; label: string }[] = buildTimeOptions();
 
   get availabilityBlocks(): FormArray {
