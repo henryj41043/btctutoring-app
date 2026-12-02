@@ -37,8 +37,8 @@ describe('ManageScheduleDialog', () => {
     createSchedule: jest.fn(),
     updateSchedule: jest.fn(),
     deleteSchedule: jest.fn(),
-    deleteFuturePendingSessions: jest.fn(() => of(0)),
-    fillAhead: jest.fn(() => of(null)),
+    deleteFuturePendingSessions: jest.fn((..._args: unknown[]) => of(0)),
+    fillAhead: jest.fn((..._args: unknown[]) => of(null)),
     findScheduleClash: jest.fn((): Observable<string | null> => of(null)),
   };
   const authService = {isAdmin: () => isAdmin};
@@ -380,6 +380,23 @@ describe('ManageScheduleDialog', () => {
       expect(studentService.updateStudent).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['before the change begins', new Date(2026, 7, 10, 9, 0), new Date(2026, 8, 1)],
+      ['once the change has begun', new Date(2026, 8, 20, 9, 0), new Date(2026, 8, 20, 9, 0)],
+    ])('refills from the change\'s first day or today, whichever is later (%s)', (_name, clock, expected) => {
+      jest.useFakeTimers().setSystemTime(clock);
+      try {
+        const c = primedPending();
+        c.save();
+        expect(scheduleService.fillAhead).toHaveBeenCalledTimes(1);
+        expect(scheduleService.fillAhead.mock.calls[0][1]).toEqual(expected);
+        // The same instant bounds the sessions removed before the refill.
+        expect(scheduleService.deleteFuturePendingSessions.mock.calls[0][1]).toEqual(clock);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('saves ONLY that change\'s schedule inside pending_changes — no sessions, no live-schedule fields', () => {
       const c = primedPending({
         pending_changes: [
@@ -411,7 +428,7 @@ describe('ManageScheduleDialog', () => {
       expect(scheduleService.deleteFuturePendingSessions).toHaveBeenCalledWith(
         's-1', expect.any(Date), {from: new Date(2026, 8, 1), to: new Date(2027, 0, 1)});
       expect(scheduleService.fillAhead).toHaveBeenCalledWith(
-        expect.objectContaining({pending_changes: payload.pending_changes}));
+        expect.objectContaining({pending_changes: payload.pending_changes}), expect.any(Date));
       const deleteOrder = scheduleService.deleteFuturePendingSessions.mock.invocationCallOrder[0];
       const saveOrder = studentService.updateStudent.mock.invocationCallOrder[0];
       const fillOrder = scheduleService.fillAhead.mock.invocationCallOrder[0];

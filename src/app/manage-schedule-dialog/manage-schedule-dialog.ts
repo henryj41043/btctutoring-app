@@ -553,11 +553,15 @@ export class ManageScheduleDialog implements OnInit {
         pendingChangesOf(this.student), this.data.pendingEffective!, slots);
       const updated: Student = {...this.student, pending_changes: pendingChanges};
       const window = {from: this.effectiveAnchor(), to: this.nextChangeAnchor()};
+      // Refill from the change's own first day (today when it has begun):
+      // the app generates none of a pending change's sessions itself.
+      const now = new Date();
+      const fillFrom = window.from > now ? window.from : now;
       this.scheduleService
-        .deleteFuturePendingSessions(this.student.id!, new Date(), window)
+        .deleteFuturePendingSessions(this.student.id!, now, window)
         .pipe(
           switchMap(() => this.studentService.updateStudent(updated)),
-          switchMap(() => this.scheduleService.fillAhead(updated)),
+          switchMap(() => this.scheduleService.fillAhead(updated, fillFrom)),
           catchError(() => {
             this.saving = false;
             this.fail('Saving the pending schedule failed.');
