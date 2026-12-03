@@ -32,3 +32,25 @@ export function createAvailabilityGroup(formBuilder: FormBuilder, block?: Availa
     end_time: [block?.end_time ?? '', Validators.required],
   });
 }
+
+/**
+ * Why a list of availability blocks cannot be saved, or null when it can:
+ * every block needs a day and both times, and must start before it ends.
+ * Mirrors the service's own check so a tutor reads the reason right away.
+ */
+export function availabilityProblem(blocks: Partial<AvailabilityBlock>[]): string | null {
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i] ?? {};
+    const label = `Availability ${i + 1}`;
+    if (!block.days?.length) {
+      return `${label} needs at least one weekday.`;
+    }
+    if (!block.start_time || !block.end_time) {
+      return `${label} needs a start and an end time.`;
+    }
+    if (block.start_time >= block.end_time) {
+      return `${label} must start before it ends.`;
+    }
+  }
+  return null;
+}

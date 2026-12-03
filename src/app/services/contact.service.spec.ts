@@ -130,6 +130,17 @@ describe('ContactService', () => {
     req.flush(contact);
   });
 
+  it('updateOwnAvailability PUTs only the availability to its own route', () => {
+    const availability = [{ days: ['MONDAY'], start_time: '16:00', end_time: '20:00' }];
+    let result: unknown;
+    service.updateOwnAvailability(availability as never).subscribe(r => (result = r));
+    const req = httpMock.expectOne(`${base}/contacts/availability`);
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ availability });
+    req.flush({ id: 'me', availability });
+    expect(result).toEqual({ id: 'me', availability });
+  });
+
   it('deleteContact DELETEs by id', () => {
     service.deleteContact('c-1').subscribe();
     const req = httpMock.expectOne(`${base}/contacts/c-1`);

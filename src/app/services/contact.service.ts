@@ -5,6 +5,7 @@ import {concat, Observable, of, tap} from 'rxjs';
 import {Response} from '../models/response.model';
 import {Contact} from '../models/contact.model';
 import {FamilyView} from '../models/family-view.model';
+import {AvailabilityBlock} from '../models/availability-block.model';
 
 @Injectable({
   providedIn: 'root'
@@ -60,6 +61,17 @@ export class ContactService {
     return this.httpClient
       .put<Contact>(`${this.baseUrl}/contacts`, contact)
       .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  /**
+   * A tutor saves their OWN tutoring availability: the service writes that
+   * one field of the caller's own record (the full update is an admin's).
+   */
+  updateOwnAvailability(
+    availability: AvailabilityBlock[],
+  ): Observable<{id: string; availability: AvailabilityBlock[]}> {
+    return this.httpClient.put<{id: string; availability: AvailabilityBlock[]}>(
+      `${this.baseUrl}/contacts/availability`, {availability});
   }
 
   deleteContact(id: string): Observable<Response> {
