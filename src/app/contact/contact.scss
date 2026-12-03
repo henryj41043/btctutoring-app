@@ -146,6 +146,11 @@
     font-style: italic;
   }
 
+  .availability-error {
+    display: block;
+    margin: 4px 0 8px;
+  }
+
   .availability-row {
     display: grid;
     grid-template-columns: 2fr 1fr 1fr auto;

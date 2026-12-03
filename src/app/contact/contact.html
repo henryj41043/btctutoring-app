@@ -387,6 +387,9 @@
         @if (availabilityBlocks.length === 0) {
           <p class="availability-empty">No availability set.</p>
         }
+        @if (availabilityError) {
+          <mat-error class="availability-error" role="alert">{{ availabilityError }}</mat-error>
+        }
 
         @for (block of availabilityBlocks.controls; track block; let i = $index) {
           <div class="availability-row" [formGroupName]="i">

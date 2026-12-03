@@ -17,6 +17,7 @@ import { ManageScheduleDialog } from '../manage-schedule-dialog/manage-schedule-
 import { BillingService } from '../services/billing.service';
 import { BillingCycle } from '../enums/billing-cycle.enum';
 import { Service } from '../enums/service.enum';
+import { Weekday } from '../enums/weekday.enum';
 import { StudentStatus } from '../enums/student-status.enum';
 import { StaffStatus } from '../enums/staff-status.enum';
 import { ScheduleService } from '../services/schedule.service';
@@ -54,6 +55,7 @@ describe('Contact', () => {
     getContacts: jest.fn(),
     getStaff: jest.fn(),
     updateContact: jest.fn(),
+    updateOwnAvailability: jest.fn(),
     adminCreateUser: jest.fn(),
     adminDeleteUser: jest.fn(),
     adminUpdateUserGroup: jest.fn(),
@@ -560,6 +562,164 @@ describe('Contact', () => {
       expect(options[0]).toEqual({ value: '06:00', label: '6:00 AM' });
       expect(options.at(-2)).toEqual({ value: '23:30', label: '11:30 PM' });
       expect(options.at(-1)).toEqual({ value: '23:59', label: '11:59 PM' });
+    });
+  });
+
+  describe('a tutor changes their own availability (client 2026-11-26)', () => {
+    const view = (c: Contact) => c as unknown as {
+      availabilityBlocks: FormArray;
+      availabilityError: string;
+      updatedSuccessfully: boolean;
+      updateError: boolean;
+      loadedContact: ContactModel;
+    };
+    const stored = [{ days: [Weekday.MONDAY], start_time: '16:00', end_time: '20:00' }];
+    const asTutor = (): Contact => {
+      isAdmin = false;
+      contactService.getContact.mockReturnValue(
+        of([fullContact({ id: 'me', service: Service.HIRING, user_group: 'Tutors', availability: stored })]),
+      );
+      const c = build('me');
+      c.ngOnInit();
+      return c;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      contactService.updateOwnAvailability.mockReset();
+      contactService.updateContact.mockReset();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('every field but the availability is read-only on their own page', () => {
+      const c = asTutor();
+      const controls = form(c).controls;
+      for (const [name, control] of Object.entries(controls)) {
+        expect([name, control.disabled]).toEqual([name, name !== 'availability']);
+      }
+      expect(Object.keys(form(c).value)).toEqual(['availability']);
+      expect(view(c).availabilityBlocks.enabled).toBe(true);
+    });
+
+    it('an admin keeps every field editable', () => {
+      contactService.getContact.mockReturnValue(of([fullContact({ service: Service.HIRING })]));
+      const c = build();
+      c.ngOnInit();
+      expect(form(c).controls['first_name'].enabled).toBe(true);
+      expect(form(c).controls['zoom_link'].enabled).toBe(true);
+      expect(form(c).controls['availability'].enabled).toBe(true);
+    });
+
+    it('saves ONLY the availability through its own route and flashes Saved', () => {
+      const c = asTutor();
+      c.addAvailabilityBlock();
+      view(c).availabilityBlocks.at(1).setValue(
+        { days: [Weekday.TUESDAY, Weekday.THURSDAY], start_time: '21:00', end_time: '23:59' });
+      const sent = [...stored, { days: [Weekday.TUESDAY, Weekday.THURSDAY], start_time: '21:00', end_time: '23:59' }];
+      contactService.updateOwnAvailability.mockReturnValue(of({ id: 'me', availability: sent }));
+
+      c.updateContact();
+
+      expect(contactService.updateOwnAvailability).toHaveBeenCalledTimes(1);
+      expect(contactService.updateOwnAvailability).toHaveBeenCalledWith(sent);
+      // The full contact update is an admin's: never called for a tutor.
+      expect(contactService.updateContact).not.toHaveBeenCalled();
+      expect(view(c).updatedSuccessfully).toBe(true);
+      expect(view(c).availabilityError).toBe('');
+      expect(form(c).pristine).toBe(true);
+      expect(form(c).untouched).toBe(true);
+      jest.advanceTimersByTime(999);
+      expect(view(c).updatedSuccessfully).toBe(true);
+      jest.advanceTimersByTime(1);
+      expect(view(c).updatedSuccessfully).toBe(false);
+    });
+
+    it('Discard after a save returns to what was just saved', () => {
+      const c = asTutor();
+      const next = [{ days: [Weekday.FRIDAY], start_time: '09:00', end_time: '12:00' }];
+      view(c).availabilityBlocks.at(0).setValue(next[0]);
+      contactService.updateOwnAvailability.mockReturnValue(of({ id: 'me', availability: next }));
+      c.updateContact();
+      expect(view(c).loadedContact.availability).toEqual(next);
+      // The rest of the loaded record is kept.
+      expect(view(c).loadedContact.id).toBe('me');
+      c.removeAvailabilityBlockAt(0);
+      c.discardContactChanges();
+      expect(view(c).availabilityBlocks.getRawValue()).toEqual(next);
+    });
+
+    it('clearing every block saves an empty list', () => {
+      const c = asTutor();
+      c.removeAvailabilityBlockAt(0);
+      contactService.updateOwnAvailability.mockReturnValue(of({ id: 'me', availability: [] }));
+      c.updateContact();
+      expect(contactService.updateOwnAvailability).toHaveBeenCalledWith([]);
+      expect(view(c).updatedSuccessfully).toBe(true);
+    });
+
+    it.each([
+      ['an end before the start', { days: [Weekday.MONDAY], start_time: '18:00', end_time: '17:00' },
+        'Availability 1 must start before it ends.'],
+      ['no weekday', { days: [], start_time: '16:00', end_time: '17:00' },
+        'Availability 1 needs at least one weekday.'],
+      ['a missing time', { days: [Weekday.MONDAY], start_time: '16:00', end_time: '' },
+        'Availability 1 needs a start and an end time.'],
+    ])('refuses %s before calling the service, and says why', (_name, block, message) => {
+      const c = asTutor();
+      view(c).availabilityBlocks.at(0).setValue(block);
+      c.updateContact();
+      expect(contactService.updateOwnAvailability).not.toHaveBeenCalled();
+      expect(view(c).availabilityError).toBe(message);
+      expect(view(c).availabilityBlocks.at(0).touched).toBe(true);
+      expect(view(c).updatedSuccessfully).toBe(false);
+    });
+
+    it('a corrected block clears the message on the next save', () => {
+      const c = asTutor();
+      view(c).availabilityBlocks.at(0).setValue({ days: [Weekday.MONDAY], start_time: '18:00', end_time: '17:00' });
+      c.updateContact();
+      expect(view(c).availabilityError).not.toBe('');
+      view(c).availabilityBlocks.at(0).setValue(stored[0]);
+      contactService.updateOwnAvailability.mockReturnValue(of({ id: 'me', availability: stored }));
+      c.updateContact();
+      expect(view(c).availabilityError).toBe('');
+    });
+
+    it('removing a block clears a shown message', () => {
+      const c = asTutor();
+      view(c).availabilityBlocks.at(0).setValue({ days: [], start_time: '16:00', end_time: '17:00' });
+      c.updateContact();
+      expect(view(c).availabilityError).not.toBe('');
+      c.removeAvailabilityBlockAt(0);
+      expect(view(c).availabilityError).toBe('');
+    });
+
+    it('shows the service message when the save is refused, and keeps the edit', () => {
+      const c = asTutor();
+      form(c).markAsDirty();
+      contactService.updateOwnAvailability.mockReturnValue(
+        throwError(() => ({ error: { message: 'Availability 1 must start before it ends.' } })));
+      c.updateContact();
+      expect(view(c).availabilityError).toBe('Availability 1 must start before it ends.');
+      expect(view(c).updatedSuccessfully).toBe(false);
+      expect(form(c).dirty).toBe(true);
+    });
+
+    it('falls back to a plain message when the service gives none', () => {
+      const c = asTutor();
+      contactService.updateOwnAvailability.mockReturnValue(throwError(() => new Error('offline')));
+      c.updateContact();
+      expect(view(c).availabilityError).toBe('Your availability could not be saved. Please try again.');
+    });
+
+    it('an admin save still uses the full contact update', () => {
+      contactService.getContact.mockReturnValue(of([fullContact({ service: Service.HIRING, availability: stored })]));
+      const c = build();
+      c.ngOnInit();
+      contactService.updateContact.mockReturnValue(of({} as ContactModel));
+      c.updateContact();
+      expect(contactService.updateContact).toHaveBeenCalledTimes(1);
+      expect(contactService.updateOwnAvailability).not.toHaveBeenCalled();
     });
   });
 

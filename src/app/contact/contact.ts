@@ -49,7 +49,9 @@ import {ManageScheduleDialog} from '../manage-schedule-dialog/manage-schedule-di
 import {StudentDialog, StudentDialogMode, StudentDialogResult} from '../student-dialog/student-dialog';
 import {TrialSessionDialog, TrialSessionDialogResult} from '../trial-session-dialog/trial-session-dialog';
 import {minNoteOrder, noteDateIso, noteFromForm, noteGroup, sortNotes} from '../utils/note-forms';
-import {buildTimeOptions, createAvailabilityGroup} from '../utils/availability-forms';
+import {availabilityProblem, buildTimeOptions, createAvailabilityGroup} from '../utils/availability-forms';
+import {AvailabilityBlock} from '../models/availability-block.model';
+import {messageOf} from '../utils/http-error';
 import {availableMakeupMinutes} from '../utils/makeup';
 import {makeupSummary} from '../utils/session-rules';
 import {SessionsService} from '../services/sessions.service';
@@ -386,6 +388,9 @@ export class Contact implements OnInit {
     return this.contactForm.controls['availability'] as FormArray;
   }
 
+  /** Why the availability could not be saved (a tutor's own save), '' when fine. */
+  protected availabilityError: string = '';
+
   addAvailabilityBlock(): void {
     this.availabilityBlocks.push(createAvailabilityGroup(this.formBuilder));
     this.contactForm.markAsDirty();
@@ -394,6 +399,44 @@ export class Contact implements OnInit {
   removeAvailabilityBlockAt(index: number): void {
     this.availabilityBlocks.removeAt(index);
     this.contactForm.markAsDirty();
+    this.availabilityError = '';
+  }
+
+  /**
+   * A tutor's own page (client 2026-11-26): the only thing they may change
+   * is their tutoring availability, saved through its own route. The service
+   * writes that one field of the caller's own record.
+   */
+  private saveOwnAvailability(): void {
+    const blocks = this.availabilityBlocks.getRawValue() as AvailabilityBlock[];
+    const problem = availabilityProblem(blocks);
+    if (problem) {
+      this.availabilityBlocks.markAllAsTouched();
+      this.availabilityError = problem;
+      this.cdr.markForCheck();
+      return;
+    }
+    this.availabilityError = '';
+    this.updateInvalid = false;
+    this.contactService.updateOwnAvailability(blocks).pipe(
+      catchError(error => {
+        this.updatedSuccessfully = false;
+        this.availabilityError = messageOf(error, 'Your availability could not be saved. Please try again.');
+        this.cdr.markForCheck();
+        return EMPTY;
+      }),
+    ).subscribe(saved => {
+      // Discard now returns to what was just saved.
+      this.loadedContact = {...(this.loadedContact ?? {}), availability: saved.availability} as _Contact;
+      this.updatedSuccessfully = true;
+      this.contactForm.markAsPristine();
+      this.contactForm.markAsUntouched();
+      this.cdr.markForCheck();
+      setTimeout(() => {
+        this.updatedSuccessfully = false;
+        this.cdr.markForCheck();
+      }, 1000);
+    });
   }
 
   private loadContact() {
@@ -473,17 +516,17 @@ export class Contact implements OnInit {
     this.contactForm.controls['user_profile_created'].setValue(contact.user_profile_created);
     this.contactForm.controls['user_group'].setValue(contact.user_group);
 
-    // Tutors cannot edit their own service, status, group, or hiring process
-    // fields; the mailing address is admin-only (hidden, and disabled so it
-    // never travels in a non-admin payload).
+    // On their own page a non-admin may change one thing: their tutoring
+    // availability (client 2026-11-26), saved through its own route. Every
+    // other field is an admin's to edit, so it is read-only here — the
+    // service refuses anything else from a non-admin anyway. (The mailing
+    // address is admin-only data: hidden as well.)
     if (!this.authService.isAdmin()) {
-      [
-        ...ADDRESS_CONTROLS,
-        'service', 'status', 'user_group',
-        'hiring_inquiry_received', 'interview_offer_sent', 'interview_scheduled',
-        'offer_sent', 'onboarding_paperwork_received', 'training_completed',
-      ].forEach(ctrl => this.contactForm.controls[ctrl].disable());
+      Object.entries(this.contactForm.controls)
+        .filter(([name]) => name !== 'availability')
+        .forEach(([, control]) => control.disable({emitEvent: false}));
     }
+    this.availabilityError = '';
 
     this.contactForm.updateValueAndValidity();
     this.accountCreated = contact.user_profile_created ?? false;
@@ -1098,6 +1141,10 @@ export class Contact implements OnInit {
   }
 
   updateContact() {
+    if (!this.authService.isAdmin()) {
+      this.saveOwnAvailability();
+      return;
+    }
     if (!this.contactForm.valid) {
       // Never bail silently — legacy records (e.g. 9-digit phones) load
       // invalid, and the admin needs to see WHY the save is refusing.
