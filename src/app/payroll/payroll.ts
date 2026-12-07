@@ -30,6 +30,7 @@ import {SessionStatus} from '../enums/session-status.enum';
 import {SessionType} from '../enums/session-type.enum';
 import {round2} from '../utils/package-config';
 import {extraPlanningMinutesFor} from '../utils/planning';
+import {lastNameSortKey, staffFullName} from '../utils/contact-name';
 import {TableStateStore} from '../utils/table-state';
 
 @Component({
@@ -102,6 +103,11 @@ export class Payroll implements OnInit {
   protected loading: boolean = true;
 
   ngOnInit(): void {
+    // The Name header sorts by last name, like the order the page opens in;
+    // every other column keeps the table's own accessor.
+    const byColumn = this.dataSource.sortingDataAccessor;
+    this.dataSource.sortingDataAccessor = (entry, column) =>
+      column === 'name' ? (entry.sort_name ?? '') : byColumn(entry, column);
     const savedDate = this.viewState.load().extra?.['selectedDate'];
     if (typeof savedDate === 'string' && !isNaN(Date.parse(savedDate))) {
       this.selectedDate = new Date(savedDate);
@@ -337,13 +343,14 @@ export class Payroll implements OnInit {
   }
 
   /**
-   * The rows land alphabetized by first name (client 2026-11-02), so the tab,
-   * the footer and the PDF all open in that order; the header sort can still
-   * reorder them, and a saved sort from a previous visit is restored on top.
+   * The rows land alphabetized by last name, then first (client 2026-12-06;
+   * by first name before), so the tab, the footer and the PDF all open in
+   * that order; the header sort can still reorder them, and a saved sort
+   * from a previous visit is restored on top.
    */
   private finishLoading(entries: PayrollEntry[]): void {
     this.dataSource.data = [...entries].sort((a, b) =>
-      (a.name ?? '').localeCompare(b.name ?? '', 'en', {sensitivity: 'base'}));
+      (a.sort_name ?? '').localeCompare(b.sort_name ?? '', 'en', {sensitivity: 'base'}));
     this.loading = false;
     this.cdr.markForCheck();
   }
@@ -360,7 +367,8 @@ export class Payroll implements OnInit {
 
   private buildPayrollEntry(contact: Contact, sessions: Session[], extraByStudent: Map<string, number>): PayrollEntry {
     let payrollEntry: PayrollEntry = new PayrollEntry();
-    payrollEntry.name = contact.first_name;
+    payrollEntry.name = staffFullName(contact);
+    payrollEntry.sort_name = lastNameSortKey(contact);
     payrollEntry.hire_type = contact.hire_type;
     payrollEntry.pay_rate = contact.hourly_rate ?? 0;
     payrollEntry.planning_rate = 15;

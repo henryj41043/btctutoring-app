@@ -26,7 +26,7 @@
           <span class="payroll-spinner-label">Calculating payroll…</span>
         </div>
       } @else {
-      <!-- Opens sorted by staff first name (client 2026-11-02). -->
+      <!-- Opens sorted by staff last name, then first (client 2026-12-06). -->
       <table mat-table [dataSource]="dataSource" matSort matSortActive="name" matSortDirection="asc" class="mat-elevation-z8">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef mat-sort-header> Staff Name </th>

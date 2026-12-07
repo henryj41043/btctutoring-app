@@ -1,5 +1,8 @@
 export class PayrollEntry {
+  /** "First Last". */
   name?: string;
+  /** "last first", lower-cased: what the Name column sorts by. */
+  sort_name?: string;
   /** Staff hire classification: 'W2' | '1099' (from the contact). */
   hire_type?: string;
   tutoring_hours?: number;

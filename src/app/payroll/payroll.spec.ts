@@ -641,18 +641,65 @@ describe('Payroll', () => {
       expect(sessionsService.getSessionsByTutor).not.toHaveBeenCalled();
     });
 
-    it('opens alphabetized by first name, case-insensitively, and the PDF follows', () => {
+    it('shows first and last name, and opens alphabetized by last name then first', () => {
       contactService.getStaff.mockReturnValue(
         of([
-          staffContact({ id: 'c-z', first_name: 'Zoe' }),
-          staffContact({ id: 'c-a', first_name: 'amy' }),
-          staffContact({ id: 'c-b', first_name: 'Bob' }),
-          staffContact({ id: 'c-n', first_name: undefined }),
+          staffContact({ id: 'c-1', first_name: 'Melissa', last_name: 'Ostrowski' }),
+          staffContact({ id: 'c-2', first_name: 'Zoe', last_name: 'adams' }),
+          staffContact({ id: 'c-3', first_name: 'Melissa', last_name: 'Barto' }),
+          staffContact({ id: 'c-4', first_name: 'Al', last_name: 'Barton' }),
+          staffContact({ id: 'c-5', first_name: 'Abby', last_name: 'Barto' }),
+          // Stored with stray spaces: trimmed in the name and the order.
+          staffContact({ id: 'c-6', first_name: 'Emily ', last_name: ' Sentman' }),
+          // No last name: sorts by the first name.
+          staffContact({ id: 'c-7', first_name: 'Test Tutor', last_name: '' }),
+          staffContact({ id: 'c-8', first_name: undefined, last_name: undefined }),
         ]),
       );
       const p = build();
       p.onDateChange(new Date(2026, 5, 10));
-      expect(data(p).map(e => e.name)).toEqual([undefined, 'amy', 'Bob', 'Zoe']);
+      expect(data(p).map(e => e.name)).toEqual([
+        '',
+        'Zoe adams',
+        'Abby Barto',
+        'Melissa Barto',
+        'Al Barton',
+        'Melissa Ostrowski',
+        'Emily Sentman',
+        'Test Tutor',
+      ]);
+      expect(data(p).map(e => e.sort_name)).toEqual([
+        '',
+        'adams zoe',
+        'barto abby',
+        'barto melissa',
+        'barton al',
+        'ostrowski melissa',
+        'sentman emily',
+        'test tutor',
+      ]);
+    });
+
+    it('the Name header sorts by last name; other columns keep their own value', () => {
+      contactService.getStaff.mockReturnValue(of([staffContact({ first_name: 'Melissa', last_name: 'Barto' })]));
+      const p = build();
+      p.ngOnInit();
+      const accessor = (p as unknown as {
+        dataSource: { sortingDataAccessor: (e: PayrollEntry, column: string) => string | number };
+      }).dataSource.sortingDataAccessor;
+      const entry = { name: 'Melissa Barto', sort_name: 'barto melissa', tutoring_hours: 4.5 } as PayrollEntry;
+      expect(accessor(entry, 'name')).toBe('barto melissa');
+      expect(accessor({ name: 'X' } as PayrollEntry, 'name')).toBe('');
+      expect(accessor(entry, 'tutoring_hours')).toBe(4.5);
+    });
+
+    it('a tutor sees their own row with their full name', () => {
+      isAdmin = false;
+      self = staffContact({ id: 'me', first_name: 'Karrie', last_name: 'Tillotson' });
+      sessionsService.getSessionsByTutor.mockReturnValue(of([]));
+      const p = build();
+      p.onDateChange(new Date(2026, 5, 10));
+      expect(data(p).map(e => e.name)).toEqual(['Karrie Tillotson']);
     });
 
     it('starts the header sort on the name column, ascending', () => {
