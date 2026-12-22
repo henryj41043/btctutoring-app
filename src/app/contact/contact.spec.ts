@@ -1919,6 +1919,24 @@ describe('Contact', () => {
         expect(studentService.getStudentsByContact).toHaveBeenCalledTimes(2);
       });
 
+      it('a student ended by the cascade loses their last day for make-ups', () => {
+        family('Active Client');
+        studentService.getStudentsByContact.mockReturnValue(
+          of([{
+            id: 's-1', contact_id: 'c-1', name: 'Pat', status: StudentStatus.ACTIVE_STUDENT,
+            service_end_date: '2026-01-31', makeup_end_date: '2999-01-31',
+          }]),
+        );
+        const c = build();
+        c.ngOnInit();
+        form(c).controls['status'].setValue('MIA');
+        c.updateContact();
+        expect(studentService.updateStudent).toHaveBeenCalledWith({
+          id: 's-1', contact_id: 'c-1', name: 'Pat', status: StudentStatus.MIA,
+          service_end_date: '2026-01-31', end_status: StudentStatus.MIA, makeup_end_date: null,
+        });
+      });
+
       it('a student who was not in service gets no end date', () => {
         family('Active Client');
         studentService.getStudentsByContact.mockReturnValue(

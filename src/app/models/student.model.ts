@@ -96,8 +96,13 @@ export class Student {
   first_week_sessions?: FirstWeekSession[];
   /** 'YYYY-MM-DD' last day of service, inclusive (null on save = clear). */
   service_end_date?: string | null;
-  /** The status applied once the end date has passed (default Past Student). */
+  /** The status applied once service and make-ups have ended (default Past Student). */
   end_status?: string | null;
+  /**
+   * 'YYYY-MM-DD' last day a make-up may be held, on or after the service end
+   * date (null on save = clear). Billing and regular sessions ignore it.
+   */
+  makeup_end_date?: string | null;
   /** Monthly price replacing the package's price for this student (null on save = clear). */
   price_override?: number | null;
   /** Percent (0-100) taken off this student's package charge (null on save = clear). */

@@ -5,13 +5,20 @@ export const MAKEUP_EXPIRY_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** True when an admin allowed make-ups past the service end date. */
+export function makeupsExtended(student: Student): boolean {
+  const end = (student.service_end_date ?? '').slice(0, 10);
+  return !!end && (student.makeup_end_date ?? '').slice(0, 10) > end;
+}
+
 /**
- * The instant the student's service ends (the end of their last day, local
- * time), or null without a service end date.
+ * The instant make-ups end (the close of the last day of service, or of the
+ * later day an admin allowed them through; local time), or null without a
+ * service end date.
  */
-export function serviceEndInstant(student: Student): Date | null {
-  const key = (student.service_end_date ?? '').slice(0, 10);
-  const [year, month, day] = key.split('-').map(Number);
+export function makeupEndInstant(student: Student): Date | null {
+  const last = makeupsExtended(student) ? student.makeup_end_date : student.service_end_date;
+  const [year, month, day] = (last ?? '').slice(0, 10).split('-').map(Number);
   if (!year || !month || !day) {
     return null;
   }
@@ -20,11 +27,11 @@ export function serviceEndInstant(student: Student): Date | null {
 
 /**
  * True when a batch is past its 90-day life (never, if the student is
- * exempt) — or the student's service has ended: every remaining minute
- * expires with the last day of service, exempt or not (client policy).
+ * exempt) — or make-ups have ended: every remaining minute expires with the
+ * last day for make-ups, exempt or not (client policy).
  */
 function isExpired(batch: MakeupBatch, student: Student, now: Date): boolean {
-  const end = serviceEndInstant(student);
+  const end = makeupEndInstant(student);
   if (end && now.getTime() > end.getTime()) {
     return true;
   }
@@ -62,7 +69,7 @@ function apply(student: Student, batches: MakeupBatch[]): Student {
 export function availableMakeupMinutes(student: Student, now: Date = new Date()): number {
   const batches = student.make_up_batches;
   if (!batches || batches.length === 0) {
-    const end = serviceEndInstant(student);
+    const end = makeupEndInstant(student);
     if (end && now.getTime() > end.getTime()) {
       return 0;
     }
@@ -120,7 +127,7 @@ export function consumeMakeupMinutes(
 }
 
 function expiryOf(batch: MakeupBatch, student: Student): Date | null {
-  const end = serviceEndInstant(student);
+  const end = makeupEndInstant(student);
   if (student.make_up_never_expire) {
     return end;
   }
@@ -133,14 +140,14 @@ export interface MakeupBatchView {
   minutes: number;
   /** The cancelled session's date (when the minutes were banked). */
   earned_date: string;
-  /** Expiry date (never later than the service end), or null when nothing expires. */
+  /** Expiry date (never later than the last day for make-ups), or null when nothing expires. */
   expires: Date | null;
 }
 
 /**
  * The student's unexpired batches, oldest first, each with its computed
  * expiry: earned + 90 days (none when make_up_never_expire), capped at the
- * end of the student's last day of service.
+ * end of the student's last day for make-ups.
  */
 export function unexpiredBatchViews(
   student: Student,

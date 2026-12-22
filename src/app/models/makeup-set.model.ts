@@ -16,7 +16,7 @@ export interface MakeupSetRequest {
 /**
  * Why a proposed make-up cannot be scheduled: the minutes are used up; they
  * exist today but lapse before that date; the date is after the student's
- * last day of service; or the tutor or student is already booked then.
+ * last day for make-ups; or the tutor or student is already booked then.
  */
 export type MakeupSkipReason = 'insufficient' | 'expired' | 'after_service_end' | 'conflict';
 
