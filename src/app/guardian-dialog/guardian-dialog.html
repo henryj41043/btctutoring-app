@@ -2,6 +2,7 @@
   @switch (data.mode) {
     @case ('add') { Add parent or guardian }
     @case ('edit') { Edit {{name}} }
+    @case ('share') { {{name}}'s share of the bill }
     @default { Remove {{name}} from the family? }
   }
 </h2>
@@ -10,6 +11,34 @@
     <p class="guardian-hint">
       {{name}} will no longer be linked to this family. Their contact is kept.
     </p>
+  } @else if (data.mode === 'share') {
+    <div [formGroup]="shareForm">
+      <p class="guardian-hint">{{shareNow}}</p>
+      <mat-button-toggle-group class="guardian-source" formControlName="share_kind" aria-label="What they pay">
+        <mat-button-toggle value="percent">Percent</mat-button-toggle>
+        <mat-button-toggle value="fixed">Dollar amount</mat-button-toggle>
+        <mat-button-toggle value="none">No share</mat-button-toggle>
+      </mat-button-toggle-group>
+      <div class="guardian-grid">
+        @if (shareKind !== 'none') {
+          <mat-form-field>
+            <mat-label>{{shareKind === 'fixed' ? 'Dollars a month' : 'Percent of the bill'}}</mat-label>
+            <input matInput formControlName="share_value" type="number" min="0" step="0.01" autocomplete="off">
+          </mat-form-field>
+        }
+        <mat-form-field>
+          <mat-label>Starting</mat-label>
+          <mat-select formControlName="share_from">
+            @for (month of monthOptions; track month.value) {
+              <mat-option [value]="month.value">{{month.label}}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <p class="guardian-hint">
+        The main parent pays the rest. The change can't start in a month that already has a payment recorded.
+      </p>
+    </div>
   } @else {
     @if (data.mode === 'add') {
       <mat-button-toggle-group class="guardian-source" [(ngModel)]="source" [ngModelOptions]="{standalone: true}"
@@ -53,7 +82,10 @@
              autocomplete="off">
     </mat-form-field>
     @if (data.mode === 'add') {
-      <p class="guardian-hint">The bill and family emails still go to the main parent only.</p>
+      <p class="guardian-hint">
+        The main parent still gets the whole bill and the family emails. To divide the bill, set this person's
+        share after adding them.
+      </p>
     }
   }
   @if (error) {
@@ -66,7 +98,7 @@
     @if (working) {
       <mat-spinner [diameter]="20"></mat-spinner>
     } @else {
-      {{data.mode === 'add' ? 'Add' : data.mode === 'edit' ? 'Save' : 'Remove'}}
+      {{data.mode === 'add' ? 'Add' : data.mode === 'remove' ? 'Remove' : 'Save'}}
     }
   </button>
 </mat-dialog-actions>

@@ -1,4 +1,4 @@
-import {BillingEntry, EntryDue} from '../models/billing-entry.model';
+import {BillingEntry, EntryDue, EntryPart} from '../models/billing-entry.model';
 import {LineFlag, Statement, StatementDue, StatementLine} from '../models/statement.model';
 import {BILLING_CYCLE_LABELS, BillingCycle} from '../enums/billing-cycle.enum';
 import {round2} from './package-config';
@@ -131,13 +131,18 @@ function duesOf(statement: Statement): StatementDue[] {
 export function toEntryDue(due: StatementDue, cycle: string): EntryDue {
   const derived = due.derived ? due.derived : null;
   const override = due.override ?? null;
+  // A divided due: each parent's part, the main parent first.
+  const parts: EntryPart[] = (due.parts ?? []).map(({contact_id, name, primary, amount, paid}) =>
+    ({contact_id, name, primary, amount, paid: paid ?? false}));
   return {
     period_start: due.period_start,
     label: cycle === 'weekly' ? shortDate(due.period_start) : due.day === 15 ? '15th' : '1st',
     derived,
     override,
     amount: override ?? derived,
-    paid: due.paid ?? false,
+    // The service's `paid` on a divided due means everyone has paid; the row's own is the main parent's.
+    paid: (parts.length > 0 ? parts[0].paid : due.paid) ?? false,
+    ...(parts.length > 0 ? {parts} : {}),
   };
 }
 

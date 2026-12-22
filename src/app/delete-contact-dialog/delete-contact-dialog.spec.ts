@@ -318,4 +318,65 @@ describe('DeleteContactDialog', () => {
       expect(studentService.getStudentsByContact).not.toHaveBeenCalled();
     });
   });
+
+  describe('an extra parent who pays part of the family bill', () => {
+    beforeEach(() => {
+      for (const mock of [
+        studentService.getStudentsByContact, noteService.getNotesByRecipient, documentService.deleteForContact,
+        contactService.deleteContact, contactService.getGuardians, dialogRef.close,
+      ]) {
+        mock.mockClear();
+      }
+      studentService.getStudentsByContact.mockReturnValue(of([]));
+      noteService.getNotesByRecipient.mockReturnValue(of([]));
+      contactService.deleteContact.mockReturnValue(of({ id: 'x' }));
+    });
+    const error = (c: DeleteContactDialog) => (c as unknown as { error: string | null }).error;
+    const will = { id: 'x', family_id: 'm', first_name: 'Will', last_name: 'King' };
+    const inFamily = (billing_shares: unknown) =>
+      contactService.getGuardians.mockReturnValue(of([{ id: 'y', first_name: 'Bea' }, { ...will, billing_shares }]));
+    const REFUSAL = "Will King pays part of the family's bill. End their share on the family's contact page first.";
+
+    it.each([
+      ['a share now', [{ from_month: '2020-01', kind: 'percent', value: 50 }]],
+      ['a share planned for later', [{ from_month: '2099-01', kind: 'fixed', value: 80 }]],
+    ])('is refused before anything is deleted: %s', (_, shares) => {
+      inFamily(shares);
+      const component = build(will);
+      component.confirm();
+      expect(contactService.getGuardians).toHaveBeenCalledTimes(1);
+      expect(contactService.getGuardians).toHaveBeenCalledWith('m');
+      expect(error(component)).toBe(REFUSAL);
+      expect(noteService.getNotesByRecipient).not.toHaveBeenCalled();
+      expect(documentService.deleteForContact).not.toHaveBeenCalled();
+      expect(contactService.deleteContact).not.toHaveBeenCalled();
+      expect(dialogRef.close).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['their share has ended', [{ from_month: '2020-01', kind: 'percent', value: 50 }, { from_month: '2020-06', kind: 'percent', value: 0 }]],
+      ['they never paid a share', undefined],
+    ])('is deleted once %s', (_, shares) => {
+      inFamily(shares);
+      const component = build(will);
+      component.confirm();
+      expect(error(component)).toBeNull();
+      expect(contactService.deleteContact).toHaveBeenCalledWith('x');
+      expect(dialogRef.close).toHaveBeenCalledWith(true);
+    });
+
+    it('is deleted when the family no longer lists them', () => {
+      contactService.getGuardians.mockReturnValue(of([]));
+      build(will).confirm();
+      expect(contactService.deleteContact).toHaveBeenCalledWith('x');
+    });
+
+    it('deletes nothing when the share cannot be checked', () => {
+      contactService.getGuardians.mockReturnValue(throwError(() => new Error('boom')));
+      const component = build(will);
+      component.confirm();
+      expect(error(component)).toBe('Failed to delete the contact. Please try again.');
+      expect(contactService.deleteContact).not.toHaveBeenCalled();
+    });
+  });
 });

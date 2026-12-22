@@ -11,9 +11,9 @@ import { BillingService } from '../services/billing.service';
 import { NoteService } from '../services/note.service';
 import { ScholarshipService } from '../services/scholarship.service';
 import { BillingRecord } from '../models/billing-record.model';
-import { BillingEntry, EntryDue } from '../models/billing-entry.model';
+import { BillingEntry, EntryDue, EntryPart } from '../models/billing-entry.model';
 import { BillingCycle } from '../enums/billing-cycle.enum';
-import { semiStatement, splitMonthlyStatement, statement, statementDue, statementLine } from '../../testing/statement.fixture';
+import { dividedStatement, semiStatement, splitMonthlyStatement, statement, statementDue, statementLine } from '../../testing/statement.fixture';
 
 jest.mock('jspdf', () => ({
   __esModule: true,
@@ -468,6 +468,138 @@ describe('Billing', () => {
     });
   });
 
+  describe('a divided bill', () => {
+    const divided = (): { c: Billing; entry: BillingEntry; main: EntryPart; other: EntryPart } => {
+      billingService.getStatements.mockReturnValue(of([dividedStatement()]));
+      const { c, entry } = loaded();
+      const [main, other] = dueOf(entry).parts!;
+      return { c, entry, main, other };
+    };
+    const lastRecord = (): BillingRecord => billingService.upsertBillingRecord.mock.calls.at(-1)![0];
+
+    it("an extra parent's box records their own part under their id", () => {
+      const { c, entry, main, other } = divided();
+      c.togglePaid(entry, dueOf(entry), true, other);
+      const record = lastRecord();
+      expect(record).toEqual({
+        contact_id: 'c-1', payer_id: 'c-2', period_start: '2026-07-01', cycle: BillingCycle.MONTHLY,
+        amount: 90.5, paid: true, paid_date: expect.any(String),
+      });
+      expect(other.paid).toBe(true);
+      expect(main.paid).toBe(false);
+      expect(dueOf(entry).paid).toBe(false);
+    });
+
+    it("the main parent's box is the family's own record", () => {
+      const { c, entry, main, other } = divided();
+      c.togglePaid(entry, dueOf(entry), true, main);
+      const record = lastRecord();
+      expect('payer_id' in record).toBe(false);
+      expect(record.contact_id).toBe('c-1');
+      expect(record.amount).toBe(271.5);
+      expect(main.paid).toBe(true);
+      expect(dueOf(entry).paid).toBe(true);
+      expect(other.paid).toBe(false);
+    });
+
+    it("the override stays on the family's record and is never sent with an extra parent's payment", () => {
+      billingService.getStatements.mockReturnValue(of([dividedStatement({
+        dues: [statementDue({
+          override: 300, amount: 300,
+          parts: [
+            { contact_id: 'c-1', name: 'Casey Lee', primary: true, amount: 225, paid: false },
+            { contact_id: 'c-2', name: 'Jordan Reed', primary: false, amount: 75, paid: false },
+          ],
+        })],
+      })]));
+      const { c, entry } = loaded();
+      const [main, other] = dueOf(entry).parts!;
+      c.togglePaid(entry, dueOf(entry), true, main);
+      expect(lastRecord().amount_override).toBe(300);
+      expect(lastRecord().amount).toBe(225);
+      c.togglePaid(entry, dueOf(entry), true, other);
+      expect('amount_override' in lastRecord()).toBe(false);
+      expect(lastRecord().amount).toBe(75);
+    });
+
+    it('the payment note on the family names who paid', () => {
+      const { c, entry, main, other } = divided();
+      c.togglePaid(entry, dueOf(entry), true, other);
+      const note = noteService.createNote.mock.calls.at(-1)![0];
+      expect(note.message).toBe('Payment received from Jordan Reed: $90.50 for Jul 1, 2026 (Pat: Succeed)');
+      expect(note.recipient_id).toBe('c-1');
+      expect(note.recipient).toBe('Casey Lee');
+      c.togglePaid(entry, dueOf(entry), true, main);
+      expect(noteService.createNote.mock.calls.at(-1)![0].message)
+        .toBe('Payment received from Casey Lee: $271.50 for Jul 1, 2026 (Pat: Succeed)');
+    });
+
+    it('un-marking a part clears it without a note', () => {
+      const { c, entry, other } = divided();
+      other.paid = true;
+      c.togglePaid(entry, dueOf(entry), false, other);
+      expect(lastRecord().paid).toBe(false);
+      expect(lastRecord().paid_date).toBeUndefined();
+      expect(lastRecord().payer_id).toBe('c-2');
+      expect(other.paid).toBe(false);
+      expect(noteService.createNote).not.toHaveBeenCalled();
+    });
+
+    it('keeps the part as it was when saving fails', () => {
+      billingService.upsertBillingRecord.mockReturnValue(throwError(() => new Error('x')));
+      const { c, entry, other } = divided();
+      c.togglePaid(entry, dueOf(entry), true, other);
+      expect(other.paid).toBe(false);
+      expect(noteService.createNote).not.toHaveBeenCalled();
+    });
+
+    it('re-reads the month after an override, so every part follows the new amount', () => {
+      scholarshipService.getScholarshipRecordsByMonth.mockReturnValue(of([{ contact_id: 'c-1', scholarship_state: 'PA' }]));
+      const { c, entry } = divided();
+      c.toggleExpanded(entry, click());
+      billingService.getStatements.mockReturnValue(of([dividedStatement({
+        dues: [statementDue({
+          override: 300, amount: 300,
+          parts: [
+            { contact_id: 'c-1', name: 'Casey Lee', primary: true, amount: 225, paid: false },
+            { contact_id: 'c-2', name: 'Jordan Reed', primary: false, amount: 75, paid: false },
+          ],
+        })],
+      })]));
+      dialogResult = { amount_override: 300 };
+      c.openOverrideDialog(entry, dueOf(entry), click());
+
+      expect(billingService.setAmountOverride).toHaveBeenCalledWith(expect.objectContaining({ amount_override: 300 }));
+      expect(billingService.getStatements).toHaveBeenCalledTimes(2);
+      expect(billingService.getStatements).toHaveBeenLastCalledWith('2026-07');
+      const fresh = (c as any).dataSource.data[0] as BillingEntry;
+      expect(dueOf(fresh).parts!.map(part => part.amount)).toEqual([225, 75]);
+      expect(dueOf(fresh).override).toBe(300);
+      expect(fresh.total).toBe(300);
+      expect(fresh.scholarship).toEqual({ contact_id: 'c-1', scholarship_state: 'PA' });
+      // The admin keeps their place: the open row stays open and no spinner appears.
+      expect((c as any).isExpanded(fresh)).toBe(true);
+      expect((c as any).loading).toBe(false);
+    });
+
+    it('says so loudly when the month cannot be re-read after an override', () => {
+      const { c, entry } = divided();
+      billingService.getStatements.mockReturnValue(throwError(() => new Error('offline')));
+      dialogResult = { amount_override: 300 };
+      c.openOverrideDialog(entry, dueOf(entry), click());
+      expect((c as any).hasError).toBe(true);
+      expect((c as any).dataSource.data).toEqual([]);
+    });
+
+    it('an undivided family is still patched in place after an override, without a re-read', () => {
+      const { c, entry } = loaded();
+      dialogResult = { amount_override: 200 };
+      c.openOverrideDialog(entry, dueOf(entry), click());
+      expect(billingService.getStatements).toHaveBeenCalledTimes(1);
+      expect(dueOf(entry).amount).toBe(200);
+    });
+  });
+
   describe('amount overrides', () => {
     it('knows which dues are overridden', () => {
       billingService.getStatements.mockReturnValue(of([
@@ -718,6 +850,22 @@ describe('Billing', () => {
       ]);
     });
 
+    it("lists each parent's part under a divided due, and who pays what", () => {
+      billingService.getStatements.mockReturnValue(of([dividedStatement()]));
+      const { c } = loaded();
+      c.exportPDF();
+      expect(lastTable().body).toEqual([
+        ['Casey Lee', 'Pat: Succeed', 'Monthly',
+          'Jul 1 $362.00\n   Casey Lee $271.50\n   Jordan Reed $90.50', '—', '$362.00'],
+        [{
+          content: '    Bill divided: Jordan Reed pays 25% of the bill; Casey Lee pays the rest',
+          colSpan: 6,
+          styles: { fontSize: 8, textColor: 90, fontStyle: 'italic' },
+        }],
+      ]);
+      expect(lastTable().foot).toEqual([['Grand Total', '', '', '1st $362.00', '', '$362.00']]);
+    });
+
     it('an ordinary full month has no breakdown rows', () => {
       const { c } = loaded();
       c.exportPDF();
@@ -885,6 +1033,80 @@ describe('Billing', () => {
       expect(lines[1].textContent).toContain('$343.90');
       const boxes = [...fixture.nativeElement.querySelectorAll('td.paid-cell mat-checkbox')] as HTMLElement[];
       expect(boxes.map(box => box.textContent?.trim())).toEqual(['1st', '15th']);
+    });
+
+    describe('a divided bill', () => {
+      const boxes = (fixture: ReturnType<typeof render>): HTMLElement[] =>
+        [...fixture.nativeElement.querySelectorAll('td.paid-cell mat-checkbox')] as HTMLElement[];
+
+      it("lists each parent's part under the due, with a paid box each", () => {
+        billingService.getStatements.mockReturnValue(of([dividedStatement()]));
+        const fixture = render();
+        const parts = [...fixture.nativeElement.querySelectorAll('.due-part')] as HTMLElement[];
+        expect(parts.map(part => [...part.querySelectorAll('span')].map(span => span.textContent!.trim())))
+          .toEqual([['Casey Lee', '$271.50'], ['Jordan Reed', '$90.50']]);
+        expect(fixture.nativeElement.querySelectorAll('.due-line')).toHaveLength(1);
+        expect(boxes(fixture).map(box => box.textContent?.trim())).toEqual(['Casey Lee', 'Jordan Reed']);
+        // The family row and the totals stay one family's.
+        expect(fixture.nativeElement.querySelectorAll('tr.billing-row-link')).toHaveLength(1);
+        expect(text(fixture)).toContain('$362.00');
+      });
+
+      it("ticking a parent's box records that parent's payment", () => {
+        billingService.getStatements.mockReturnValue(of([dividedStatement()]));
+        const fixture = render();
+        (boxes(fixture)[1].querySelector('input') as HTMLInputElement).click();
+        fixture.detectChanges();
+        expect(billingService.upsertBillingRecord).toHaveBeenCalledWith(
+          expect.objectContaining({ contact_id: 'c-1', payer_id: 'c-2', amount: 90.5, paid: true }));
+        expect(router.navigate).not.toHaveBeenCalled();
+      });
+
+      it('names the due as well when the month has more than one, and shows who has paid', () => {
+        const part = (id: string, name: string, primary: boolean, amount: number, paid = false) =>
+          ({ contact_id: id, name, primary, amount, paid });
+        billingService.getStatements.mockReturnValue(of([dividedStatement({
+          cycle: 'semi_monthly',
+          dues: [
+            statementDue({ derived: 181, amount: 181, parts: [part('c-1', 'Casey Lee', true, 135.75, true), part('c-2', 'Jordan Reed', false, 45.25)] }),
+            statementDue({ day: 15, period_start: '2026-07-15', derived: 181, amount: 181,
+              parts: [part('c-1', 'Casey Lee', true, 135.75), part('c-2', 'Jordan Reed', false, 45.25)] }),
+          ],
+        })]));
+        const fixture = render();
+        expect(boxes(fixture).map(box => box.textContent?.trim()))
+          .toEqual(['1st: Casey Lee', '1st: Jordan Reed', '15th: Casey Lee', '15th: Jordan Reed']);
+        expect(boxes(fixture).map(box => (box.querySelector('input') as HTMLInputElement).checked))
+          .toEqual([true, false, false, false]);
+      });
+
+      it('gives no box to a parent who owes nothing of a due', () => {
+        billingService.getStatements.mockReturnValue(of([dividedStatement({
+          payers: [{ contact_id: 'c-2', name: 'Jordan Reed', kind: 'fixed', value: 500 }],
+          dues: [statementDue({
+            parts: [
+              { contact_id: 'c-1', name: 'Casey Lee', primary: true, amount: 0, paid: false },
+              { contact_id: 'c-2', name: 'Jordan Reed', primary: false, amount: 362, paid: false },
+            ],
+          })],
+        })]));
+        const fixture = render();
+        expect(boxes(fixture).map(box => box.textContent?.trim())).toEqual(['Jordan Reed']);
+        expect(fixture.nativeElement.querySelectorAll('.due-part')).toHaveLength(2);
+      });
+
+      it('says who pays what in the opened row, and nothing of the kind for an undivided family', () => {
+        billingService.getStatements.mockReturnValue(of([dividedStatement(), statement({ contact_id: 'c-5', contact_name: 'Sam Roe' })]));
+        const fixture = render();
+        const buttons = [...fixture.nativeElement.querySelectorAll('.expand-button')] as HTMLButtonElement[];
+        buttons.forEach(button => button.click());
+        fixture.detectChanges();
+        const details = [...fixture.nativeElement.querySelectorAll('.billing-detail')] as HTMLElement[];
+        expect(details[0].textContent).toContain('Bill divided');
+        expect(details[0].textContent).toContain('Jordan Reed pays 25% of the bill; Casey Lee pays the rest');
+        expect(details[1].textContent).not.toContain('Bill divided');
+        expect(fixture.nativeElement.querySelectorAll('.due-part')).toHaveLength(2);
+      });
     });
 
     it('renders labels and the breakdown once a row is opened', () => {

@@ -38,15 +38,37 @@ export interface StatementLine {
   due_day?: 15;
 }
 
+/** One parent's part of a due, when the family's bill is divided. */
+export interface DuePart {
+  contact_id: string;
+  name: string;
+  /** The main parent: they pay what the others do not. */
+  primary: boolean;
+  amount: number;
+  paid: boolean;
+  paid_date?: string;
+}
+
+/** An extra parent who pays part of a month's bill. */
+export interface BillPayer {
+  contact_id: string;
+  name: string;
+  kind: 'percent' | 'fixed';
+  value: number;
+}
+
 export interface StatementDue {
   day: number;
   period_start: string;
   derived: number;
   override: number | null;
   amount: number;
+  /** A divided due is paid once everyone who owes a part has paid it. */
   paid: boolean;
   paid_date?: string;
   invoice_number?: string;
+  /** Who pays what, main parent first; absent when the bill is not divided. */
+  parts?: DuePart[];
 }
 
 export interface Statement {
@@ -69,6 +91,8 @@ export interface Statement {
   needs_attention: boolean;
   /** Set once the month has closed: the statement no longer recalculates. */
   frozen_at?: string;
+  /** The extra parents who pay part of this month; absent when the bill is not divided. */
+  payers?: BillPayer[];
   /** A month from before Billing v2: totals from the billing records, no line detail. */
   legacy?: boolean;
 }

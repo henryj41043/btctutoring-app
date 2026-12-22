@@ -23,7 +23,16 @@
             <span>{{guardian.phone_number | phone}}</span>
           }
         </div>
+        <div class="guardian-share">
+          @for (line of shareLines(guardian); track line) {
+            <span>{{line}}</span>
+          }
+        </div>
       </div>
+      <button matIconButton type="button" (click)="openDialog('share', guardian)"
+              matTooltip="Share of the bill" [attr.aria-label]="'Set ' + nameOf(guardian) + '\'s share of the bill'">
+        <mat-icon>call_split</mat-icon>
+      </button>
       <button matIconButton type="button" (click)="openDialog('edit', guardian)"
               matTooltip="Edit relationship" [attr.aria-label]="'Edit ' + nameOf(guardian)">
         <mat-icon>edit</mat-icon>

@@ -1,6 +1,16 @@
 import {Statement} from './statement.model';
 import {ScholarshipRecord} from './scholarship-record.model';
 
+/** One parent's part of a divided due, with its own paid box. */
+export interface EntryPart {
+  contact_id: string;
+  name: string;
+  /** The main parent: their payment is the family's own billing record. */
+  primary: boolean;
+  amount: number;
+  paid: boolean;
+}
+
 /** One amount a family owes in the month: the 1st, the 15th, or a weekly date. */
 export interface EntryDue {
   /** 'YYYY-MM-DD': the billing record key for this amount. */
@@ -13,7 +23,10 @@ export interface EntryDue {
   override: number | null;
   /** The effective amount: the override when one is set, else the derived amount. */
   amount: number | null;
+  /** The family's own record: on a divided due, whether the main parent has paid. */
   paid: boolean;
+  /** Who pays what, main parent first; absent when the bill is not divided. */
+  parts?: EntryPart[];
 }
 
 /** A derived row on the Billing page: one contact's charges for the selected month. */

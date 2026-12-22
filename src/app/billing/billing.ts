@@ -34,7 +34,8 @@ import {round2} from '../utils/package-config';
 import {TableStateStore} from '../utils/table-state';
 import {StatementLine} from '../models/statement.model';
 import {cycleLabel, duesTotal, formatMoney, lineLabels, linePeriod, lineSessions, lineSummary, shortDate, toBillingEntry} from '../utils/statement-view';
-import {EntryDue} from '../models/billing-entry.model';
+import {EntryDue, EntryPart} from '../models/billing-entry.model';
+import {splitSummary} from '../utils/billing-share';
 import {monthKeyOf} from '../utils/month-key';
 import {requestedDateText, scholarshipSummary} from '../utils/scholarship-view';
 
@@ -147,12 +148,18 @@ export class Billing implements OnInit {
     return cycleLabel(entry.cycle, entry.dues ?? []);
   }
 
-  private loadBilling(date: Date): void {
+  /**
+   * Loads the month. `quiet` re-reads it in place (no spinner, the open rows
+   * and the page kept) after a change the service has to recalculate.
+   */
+  private loadBilling(date: Date, quiet: boolean = false): void {
     this.monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
-    this.loading = true;
     this.hasError = false;
-    this.expanded.clear();
-    this.dataSource.data = [];
+    if (!quiet) {
+      this.loading = true;
+      this.expanded.clear();
+      this.dataSource.data = [];
+    }
     this.cdr.markForCheck();
 
     if (!this.authService.isAdmin()) {
@@ -262,6 +269,11 @@ export class Billing implements OnInit {
       }).pipe(
         catchError(error => { console.log(error); return EMPTY; }),
       ).subscribe(() => {
+        if (due.parts) {
+          // Every parent's part follows the new amount; only the service divides.
+          this.loadBilling(this.monthStart, true);
+          return;
+        }
         this.applyOverride(entry, due, result.amount_override);
         this.cdr.markForCheck();
       });
@@ -290,29 +302,37 @@ export class Billing implements OnInit {
     }
   }
 
-  /** Persists a paid/unpaid toggle for one due of a contact's billing month. */
-  togglePaid(entry: BillingEntry, due: EntryDue, checked: boolean): void {
+  /**
+   * Persists a paid/unpaid toggle for one due of a contact's billing month.
+   * On a divided due `part` is whose box it was: the main parent's payment is
+   * the family's own record, an extra parent's is a record of their own.
+   */
+  togglePaid(entry: BillingEntry, due: EntryDue, checked: boolean, part?: EntryPart): void {
     const period = due.period_start;
-    const amount = due.amount ?? 0;
+    const amount = part ? part.amount : due.amount ?? 0;
     const override = due.override;
+    const extra = !!part && !part.primary;
     const record: BillingRecord = {
       contact_id: entry.contact_id,
+      ...(extra ? {payer_id: part.contact_id} : {}),
       period_start: period,
       cycle: entry.cycle,
       amount,
       paid: checked,
       paid_date: checked ? new Date().toISOString() : undefined,
       // The upsert replaces the whole record — carry the override we loaded.
-      ...(override != null ? {amount_override: override} : {}),
+      // It belongs to the family's record; the service refuses it on an extra parent's.
+      ...(!extra && override != null ? {amount_override: override} : {}),
     };
     this.billingService.upsertBillingRecord(record).pipe(
       catchError(error => { console.log(error); return EMPTY; }),
     ).subscribe(() => {
-      due.paid = checked;
+      if (part) part.paid = checked;
+      if (!extra) due.paid = checked;
       if (checked) {
         // Client request: marking paid files a note on the family's contact
         // page. Best-effort — a note failure never blocks the paid toggle.
-        this.writePaymentNote(entry, amount, period);
+        this.writePaymentNote(entry, amount, period, part?.name);
       }
       this.cdr.markForCheck();
     });
@@ -326,9 +346,10 @@ export class Billing implements OnInit {
     });
   }
 
-  private writePaymentNote(entry: BillingEntry, amount: number, period: string): void {
+  /** `payer` names who paid when the bill is divided. */
+  private writePaymentNote(entry: BillingEntry, amount: number, period: string, payer?: string): void {
     const note: Note = {
-      message: `Payment received: ${this.formatMoney(amount)} for ${this.formatPeriod(period)}`
+      message: `Payment received${payer ? ` from ${payer}` : ''}: ${this.formatMoney(amount)} for ${this.formatPeriod(period)}`
         + (entry.packages ? ` (${entry.packages})` : ''),
       date_time: new Date().toISOString(),
       author: this.authService.contact().first_name,
@@ -380,11 +401,33 @@ export class Billing implements OnInit {
     return due.amount === 0 ? 'No charge' : `${this.formatMoney(due.amount)}*`;
   }
 
-  /** The PDF's Due cell: one line per due, e.g. 'Jul 1 $362.00' / 'Oct 9 $105.23*'. */
+  /**
+   * The PDF's Due cell: one line per due, e.g. 'Jul 1 $362.00' / 'Oct 9 $105.23*',
+   * and under a divided due one indented line per parent.
+   */
   private pdfDues(entry: BillingEntry): string {
     const dues = entry.dues ?? [];
     if (dues.length === 0) return '—';
-    return dues.map(due => `${shortDate(due.period_start)} ${this.pdfDueAmount(due)}`).join('\n');
+    return dues.flatMap(due => [
+      `${shortDate(due.period_start)} ${this.pdfDueAmount(due)}`,
+      ...(due.parts ?? []).map(part => `   ${part.name} ${this.formatMoney(part.amount)}`),
+    ]).join('\n');
+  }
+
+  /** Who pays what of the family's bill ('' when it is not divided). */
+  protected splitSummary(entry: BillingEntry): string {
+    return splitSummary(entry.statement);
+  }
+
+  /** One muted line under a family whose bill is divided between its parents. */
+  private pdfSplitRow(entry: BillingEntry): RowInput[] {
+    const summary = this.splitSummary(entry);
+    return summary ? [this.pdfMutedRow(`Bill divided: ${summary}`)] : [];
+  }
+
+  private pdfMutedRow(text: string): RowInput {
+    const styles: Partial<Styles> = {fontSize: 8, textColor: 90, fontStyle: 'italic'};
+    return [{content: `    ${text}`, colSpan: 6, styles}];
   }
 
 
@@ -421,9 +464,7 @@ export class Billing implements OnInit {
 
   /** One muted line under a family that has a scholarship record this month. */
   private pdfScholarshipRow(entry: BillingEntry): RowInput[] {
-    if (!entry.scholarship) return [];
-    const styles: Partial<Styles> = {fontSize: 8, textColor: 90, fontStyle: 'italic'};
-    return [[{content: `    ${scholarshipSummary(entry.scholarship)}`, colSpan: 6, styles}]];
+    return entry.scholarship ? [this.pdfMutedRow(scholarshipSummary(entry.scholarship))] : [];
   }
 
   exportPDF(): void {
@@ -455,6 +496,7 @@ export class Billing implements OnInit {
           this.formatMoney(e.total),
         ],
         ...this.pdfDetailRows(e),
+        ...this.pdfSplitRow(e),
         ...this.pdfScholarshipRow(e),
       ]),
       foot: [[

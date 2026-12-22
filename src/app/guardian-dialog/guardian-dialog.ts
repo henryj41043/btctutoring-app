@@ -8,19 +8,22 @@ import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
+import {MatSelectModule} from '@angular/material/select';
 import {catchError, EMPTY, Observable} from 'rxjs';
 import {ContactService} from '../services/contact.service';
-import {AddGuardianRequest, Guardian} from '../models/guardian.model';
+import {AddGuardianRequest, BillingShare, Guardian} from '../models/guardian.model';
 import {Contact} from '../models/contact.model';
 import {Service} from '../enums/service.enum';
 import {PhoneFormatDirective} from '../directives/phone-format.directive';
 import {FilterSelect, FilterSelectOption} from '../filter-select/filter-select';
+import {monthName, shareInForce, shareLines} from '../utils/billing-share';
 import {contactDisplayName} from '../utils/contact-name';
 import {messageOf} from '../utils/http-error';
+import {monthKeyOf, upcomingMonthKeys} from '../utils/month-key';
 import {optionalEmailValidator} from '../utils/optional-email';
 import {phoneValidator} from '../utils/phone.util';
 
-export type GuardianDialogMode = 'add' | 'edit' | 'remove';
+export type GuardianDialogMode = 'add' | 'edit' | 'remove' | 'share';
 
 export interface GuardianDialogData {
   mode: GuardianDialogMode;
@@ -34,8 +37,8 @@ const EMAIL_TAKEN = 'A contact with this email already exists.';
 
 /**
  * Adds someone to a family (a new person, or a contact already in the Hub),
- * changes how they relate to it, or unlinks them. Makes the call itself and
- * closes with true when something changed.
+ * changes how they relate to it, sets what they pay of its bill, or unlinks
+ * them. Makes the call itself and closes with true when something changed.
  */
 @Component({
   selector: 'app-guardian-dialog',
@@ -48,6 +51,7 @@ const EMAIL_TAKEN = 'A contact with this email already exists.';
     MatFormFieldModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatSelectModule,
     PhoneFormatDirective,
     FilterSelect,
   ],
@@ -77,6 +81,25 @@ export class GuardianDialog implements OnInit {
     phone_number: ['', phoneValidator],
     relationship: [this.data.guardian?.relationship ?? '', Validators.maxLength(40)],
   });
+
+  /** The month we are in: a share can start now or later, never in a closed month. */
+  private readonly thisMonth: string = monthKeyOf(new Date());
+  private readonly current: BillingShare | null = shareInForce(this.data.guardian?.billing_shares, this.thisMonth);
+  /** What they pay now, and what is planned, as one line. */
+  protected readonly shareNow: string = shareLines(this.data.guardian?.billing_shares, this.thisMonth).join('. ');
+  protected readonly monthOptions: {value: string; label: string}[] =
+    [this.thisMonth, ...upcomingMonthKeys(new Date(), 11)].map(value => ({value, label: monthName(value)}));
+
+  /** 'none' ends their share from the chosen month. */
+  protected shareForm: FormGroup = this.formBuilder.group({
+    share_kind: [this.current?.kind ?? 'percent'],
+    share_value: [this.current?.value ?? null],
+    share_from: [this.thisMonth],
+  });
+
+  protected get shareKind(): 'percent' | 'fixed' | 'none' {
+    return this.shareForm.controls['share_kind'].value;
+  }
 
   ngOnInit(): void {
     if (this.data.mode !== 'add') {
@@ -140,6 +163,10 @@ export class GuardianDialog implements OnInit {
     if (mode === 'remove') {
       return this.contactService.removeGuardian(familyId, guardian!.id);
     }
+    if (mode === 'share') {
+      const share = this.share();
+      return share ? this.contactService.setShare(familyId, guardian!.id, share) : null;
+    }
     if (this.form.controls['relationship'].invalid) {
       return null;
     }
@@ -156,6 +183,25 @@ export class GuardianDialog implements OnInit {
       return null;
     }
     return this.contactService.addGuardian(familyId, person);
+  }
+
+  /** The share to save, or null (with the reason shown) when the amount cannot be used. */
+  private share(): BillingShare | null {
+    const {share_kind, share_value, share_from} = this.shareForm.value;
+    if (share_kind === 'none') {
+      this.error = '';
+      return {from_month: share_from, kind: this.current?.kind ?? 'percent', value: 0};
+    }
+    const percent = share_kind === 'percent';
+    if (typeof share_value !== 'number' || !(share_value > 0) || (percent && share_value > 100)) {
+      this.error = percent ? 'Enter a percentage above 0, up to 100.' : 'Enter a dollar amount above 0.';
+    } else if (Number(share_value.toFixed(2)) !== share_value) {
+      this.error = 'Use at most two decimal places.';
+    } else {
+      this.error = '';
+      return {from_month: share_from, kind: share_kind, value: share_value};
+    }
+    return null;
   }
 
   protected cancel(): void {

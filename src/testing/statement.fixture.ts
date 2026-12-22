@@ -74,3 +74,15 @@ export const splitMonthlyStatement = (over: Partial<Statement> = {}): Statement 
   ],
   ...over,
 });
+
+/** The $362 family with a second parent who pays a quarter of the bill. */
+export const dividedStatement = (over: Partial<Statement> = {}): Statement => statement({
+  payers: [{contact_id: 'c-2', name: 'Jordan Reed', kind: 'percent', value: 25}],
+  dues: [statementDue({
+    parts: [
+      {contact_id: 'c-1', name: 'Casey Lee', primary: true, amount: 271.5, paid: false},
+      {contact_id: 'c-2', name: 'Jordan Reed', primary: false, amount: 90.5, paid: false},
+    ],
+  })],
+  ...over,
+});

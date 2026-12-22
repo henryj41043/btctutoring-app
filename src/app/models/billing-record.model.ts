@@ -2,6 +2,8 @@
 export class BillingRecord {
   id?: string;
   contact_id?: string;
+  /** Set when this is an extra parent's payment of their part; absent on the family's own record. */
+  payer_id?: string;
   period_start?: string; // 'YYYY-MM-DD'
   cycle?: string; // 'monthly' | 'semi_monthly'
   amount?: number;

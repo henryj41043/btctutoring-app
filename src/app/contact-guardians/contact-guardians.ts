@@ -10,12 +10,15 @@ import {ContactService} from '../services/contact.service';
 import {Guardian} from '../models/guardian.model';
 import {GuardianDialog, GuardianDialogData, GuardianDialogMode} from '../guardian-dialog/guardian-dialog';
 import {PhonePipe} from '../pipes/phone.pipe';
+import {shareLines} from '../utils/billing-share';
 import {contactDisplayName} from '../utils/contact-name';
+import {monthKeyOf} from '../utils/month-key';
 
 /**
  * The other parents and guardians of a family, on the main parent's page
  * (admins only: the page shows it, the service enforces it). Each one is a
- * contact of their own; this block only manages the link.
+ * contact of their own; this block manages the link and what they pay of the
+ * family's bill.
  */
 @Component({
   selector: 'app-contact-guardians',
@@ -37,6 +40,11 @@ export class ContactGuardians implements OnInit {
   protected guardians: Guardian[] | null = null;
   protected failed: boolean = false;
   protected readonly nameOf = contactDisplayName;
+
+  /** What someone pays of the family's bill this month, then anything planned. */
+  protected shareLines(guardian: Guardian): string[] {
+    return shareLines(guardian.billing_shares, monthKeyOf(new Date()));
+  }
 
   ngOnInit(): void {
     this.load();

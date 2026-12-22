@@ -56,6 +56,14 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+.guardian-share {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  font-size: .875rem;
+  color: var(--btc-ink);
+}
+
 .guardians-empty {
   margin: 4px 0 0;
   color: var(--mat-sys-on-surface-variant);

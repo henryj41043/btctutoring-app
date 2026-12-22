@@ -1301,6 +1301,8 @@ export class Contact implements OnInit {
     contact.id = this.contactForm.controls['id'].value;
     contact.email = this.contactForm.controls['email'].value;
     contact.user_profile_created = this.contactForm.controls['user_profile_created'].value;
+    // Not a form field: the dialog checks an extra parent's share of the family's bill.
+    contact.family_id = this.loadedContact?.family_id;
 
     const ref = this.dialog.open(DeleteContactDialog, {
       data: contact,

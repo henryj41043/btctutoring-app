@@ -120,6 +120,12 @@
                   <mat-icon>edit</mat-icon>
                 </button>
               </div>
+              @for (part of due.parts; track part.contact_id) {
+                <div class="due-part">
+                  <span class="due-part-name">{{part.name}}</span>
+                  <span>{{part.amount | currency:'USD':'symbol':'1.2-2'}}</span>
+                </div>
+              }
             } @empty {
               —
             }
@@ -150,7 +156,17 @@
           <!-- Checkbox clicks must not also trigger the row's contact navigation. -->
           <td mat-cell *matCellDef="let item" class="paid-cell" (click)="$event.stopPropagation()">
             @for (due of item.dues; track due.period_start) {
-              @if (due.amount) {
+              @if (due.parts) {
+                <!-- A divided due: each parent who owes a part of it has their own box. -->
+                @for (part of due.parts; track part.contact_id) {
+                  @if (part.amount) {
+                    <mat-checkbox [checked]="part.paid"
+                                  (change)="togglePaid(item, due, $event.checked, part)">
+                      {{item.dues.length > 1 ? due.label + ': ' : ''}}{{part.name}}
+                    </mat-checkbox>
+                  }
+                }
+              } @else if (due.amount) {
                 <mat-checkbox [checked]="due.paid"
                               (change)="togglePaid(item, due, $event.checked)">
                   {{item.dues.length > 1 ? due.label : ''}}
@@ -233,6 +249,9 @@
                     <dd>{{statement.total | currency:'USD':'symbol':'1.2-2'}}</dd>
                   </div>
                 </dl>
+                @if (splitSummary(item); as split) {
+                  <p class="detail-split"><strong>Bill divided:</strong> {{split}}</p>
+                }
                 @if (item.scholarship; as scholarship) {
                   <dl class="detail-scholarship">
                     <div class="detail-scholarship-title">

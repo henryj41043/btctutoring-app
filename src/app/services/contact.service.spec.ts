@@ -175,6 +175,17 @@ describe('ContactService', () => {
     req.flush({});
   });
 
+  it("sets an extra parent's share of the bill", () => {
+    const share = { from_month: '2026-12', kind: 'percent' as const, value: 50 };
+    let saved: unknown;
+    service.setShare('m', 'x', share).subscribe((result) => (saved = result));
+    const req = httpMock.expectOne(`${base}/contacts/m/guardians/x/share`);
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual(share);
+    req.flush({ id: 'x', billing_shares: [share] });
+    expect(saved).toEqual({ id: 'x', billing_shares: [share] });
+  });
+
   it('manages the extra parents of a family, clearing the summary cache on each write', () => {
     const url = `${base}/contacts/m/guardians`;
     service.getGuardians('m').subscribe();

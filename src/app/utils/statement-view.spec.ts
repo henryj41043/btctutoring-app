@@ -4,7 +4,7 @@ import {
 } from './statement-view';
 import {EntryDue} from '../models/billing-entry.model';
 import {StatementDue} from '../models/statement.model';
-import {semiStatement, splitMonthlyStatement, statement, statementDue, statementLine} from '../../testing/statement.fixture';
+import {dividedStatement, semiStatement, splitMonthlyStatement, statement, statementDue, statementLine} from '../../testing/statement.fixture';
 import {LineFlag, StatementLine} from '../models/statement.model';
 
 describe('statement-view', () => {
@@ -215,6 +215,37 @@ describe('statement-view', () => {
       expect(entry.dues![0]).toEqual(expect.objectContaining({derived: 181, override: 150, amount: 150}));
       expect(entry.dues![1]).toEqual(expect.objectContaining({derived: 181, override: 0, amount: 0}));
       expect(entry.total).toBe(150);
+    });
+
+    it("a divided due lists each parent's part, the main parent first", () => {
+      const entry = toBillingEntry(dividedStatement());
+      expect(entry.dues![0].parts).toEqual([
+        {contact_id: 'c-1', name: 'Casey Lee', primary: true, amount: 271.5, paid: false},
+        {contact_id: 'c-2', name: 'Jordan Reed', primary: false, amount: 90.5, paid: false},
+      ]);
+      expect(entry.dues![0].amount).toBe(362);
+      expect(entry.total).toBe(362);
+    });
+
+    it("a divided due's own paid state is the main parent's, whatever the others have paid", () => {
+      const parts = dividedStatement().dues[0].parts!;
+      const mainPaid = toBillingEntry(dividedStatement({
+        dues: [statementDue({paid: false, parts: [{...parts[0], paid: true, paid_date: '2026-07-02'}, parts[1]]})],
+      }));
+      expect(mainPaid.dues![0].paid).toBe(true);
+      expect(mainPaid.dues![0].parts!.map(p => p.paid)).toEqual([true, false]);
+      expect('paid_date' in mainPaid.dues![0].parts![0]).toBe(false);
+
+      // The main parent owes nothing, so the service calls the due paid once the other parent has.
+      const otherPaid = toBillingEntry(dividedStatement({
+        dues: [statementDue({paid: true, parts: [{...parts[0], amount: 0}, {...parts[1], amount: 362, paid: true}]})],
+      }));
+      expect(otherPaid.dues![0].paid).toBe(false);
+    });
+
+    it('an undivided due carries no parts', () => {
+      expect('parts' in toBillingEntry(statement()).dues![0]).toBe(false);
+      expect('parts' in toBillingEntry(statement({dues: [statementDue({parts: []})]})).dues![0]).toBe(false);
     });
 
     it('tolerates a statement without dues', () => {

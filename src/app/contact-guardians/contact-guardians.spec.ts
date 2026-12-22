@@ -50,6 +50,19 @@ describe('ContactGuardians', () => {
     }
   });
 
+  it('says what each one pays of the bill, now and as planned', () => {
+    contactService.getGuardians.mockReturnValue(of([
+      { ...will, billing_shares: [
+        { from_month: '2020-01', kind: 'percent', value: 50 }, { from_month: '2099-01', kind: 'fixed', value: 80 }] },
+      { ...will, id: 'y', first_name: 'Bea' },
+    ]));
+    const rows = [...host(build()).querySelectorAll('.guardian-row')].map(row => row.textContent!);
+    expect(rows[0]).toContain('Pays 50% of the bill');
+    expect(rows[0]).toContain('From January 2099: $80.00 a month');
+    expect(rows[1]).toContain('Pays no part of the bill');
+    expect(rows[1]).not.toContain('From');
+  });
+
   it('says so when there is nobody else, or when the list cannot be loaded', () => {
     contactService.getGuardians.mockReturnValue(of([]));
     expect(host(build()).textContent).toContain('No other parents or guardians.');
@@ -67,6 +80,7 @@ describe('ContactGuardians', () => {
   it.each([
     ['Add parent or guardian', { mode: 'add', familyId: 'm' }],
     ['Edit Will King', { mode: 'edit', familyId: 'm', guardian: will }],
+    ["Set Will King's share of the bill", { mode: 'share', familyId: 'm', guardian: will }],
     ['Remove Will King from the family', { mode: 'remove', familyId: 'm', guardian: will }],
   ])('%s opens the dialog, and reloads only after a change', (label, data) => {
     const f = build();

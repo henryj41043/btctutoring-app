@@ -21,7 +21,9 @@ import {ReminderService} from '../services/reminder.service';
 import {ScholarshipService} from '../services/scholarship.service';
 import {AuthService} from '../services/auth.service';
 import {Guardian} from '../models/guardian.model';
+import {hasShareFrom} from '../utils/billing-share';
 import {contactDisplayName} from '../utils/contact-name';
+import {monthKeyOf} from '../utils/month-key';
 
 @Component({
   selector: 'app-delete-contact-dialog',
@@ -104,20 +106,30 @@ export class DeleteContactDialog implements OnInit {
     this.cdr.markForCheck();
 
     // Checked before anything is deleted: the service refuses to delete the
-    // main parent of a family others are linked to, and by then the students
-    // would already be gone.
-    this.contactService.getGuardians(this.contact.id!).pipe(
+    // main parent of a family others are linked to, and an extra parent who
+    // still pays part of the bill. It only says so at the very end, and by
+    // then the students, notes and documents would already be gone.
+    const {id, family_id} = this.contact;
+    this.contactService.getGuardians(family_id ?? id!).pipe(
       catchError(() => {
         this.fail('Failed to delete the contact. Please try again.');
         return EMPTY;
       }),
     ).subscribe(linked => {
-      if (linked.length > 0) {
-        this.fail(linkedMessage(linked));
+      const refusal = family_id ? this.shareMessage(linked.find(g => g.id === id)) : linkedMessage(linked);
+      if (refusal) {
+        this.fail(refusal);
         return;
       }
       this.deleteEverything();
     });
+  }
+
+  /** Why an extra parent with a share now, or one planned, cannot be deleted ('' when they can). */
+  private shareMessage(self: Guardian | undefined): string {
+    return hasShareFrom(self?.billing_shares, monthKeyOf(new Date()))
+      ? `${this.displayName} pays part of the family's bill. End their share on the family's contact page first.`
+      : '';
   }
 
   private fail(message: string): void {
@@ -181,8 +193,9 @@ export class DeleteContactDialog implements OnInit {
   }
 }
 
-/** Why the main parent of a family with others linked cannot be deleted. */
+/** Why the main parent of a family with others linked cannot be deleted ('' when nobody is). */
 function linkedMessage(linked: Guardian[]): string {
+  if (linked.length === 0) return '';
   const names = linked.map(contactDisplayName);
   const last = names.pop();
   return names.length > 0

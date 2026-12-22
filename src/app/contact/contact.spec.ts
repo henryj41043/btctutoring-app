@@ -2084,6 +2084,16 @@ describe('Contact', () => {
       expect(router.navigate).toHaveBeenCalledWith(['/contacts']);
     });
 
+    it('tells the delete dialog which family an extra parent belongs to', () => {
+      contactService.getContact.mockReturnValue(of([fullContact({ id: 'x', family_id: 'c-1' })]));
+      const c = build();
+      c.ngOnInit();
+      c.openDeleteDialog();
+      expect(dialog.open).toHaveBeenLastCalledWith(DeleteContactDialog, expect.objectContaining({
+        data: expect.objectContaining({ id: 'x', family_id: 'c-1' }),
+      }));
+    });
+
     it('stays put when the delete dialog is cancelled', () => {
       afterClosed = false;
       const c = build();

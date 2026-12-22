@@ -4,7 +4,7 @@ import {HttpClient, HttpParams} from '@angular/common/http';
 import {concat, Observable, of, tap} from 'rxjs';
 import {Response} from '../models/response.model';
 import {Contact} from '../models/contact.model';
-import {AddGuardianRequest, Guardian} from '../models/guardian.model';
+import {AddGuardianRequest, BillingShare, Guardian} from '../models/guardian.model';
 import {FamilyView} from '../models/family-view.model';
 import {AvailabilityBlock} from '../models/availability-block.model';
 
@@ -103,6 +103,15 @@ export class ContactService {
     return this.httpClient
       .delete<{id: string}>(`${this.guardiansUrl(familyId)}/${id}`)
       .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  /**
+   * What an extra parent pays of the family's bill from a month on; a value
+   * of 0 ends their share from that month.
+   */
+  setShare(familyId: string, id: string, share: BillingShare): Observable<{id: string; billing_shares: BillingShare[]}> {
+    return this.httpClient.put<{id: string; billing_shares: BillingShare[]}>(
+      `${this.guardiansUrl(familyId)}/${id}/share`, share);
   }
 
   private guardiansUrl(familyId: string): string {
