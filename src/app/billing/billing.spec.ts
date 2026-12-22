@@ -13,7 +13,7 @@ import { ScholarshipService } from '../services/scholarship.service';
 import { BillingRecord } from '../models/billing-record.model';
 import { BillingEntry, EntryDue } from '../models/billing-entry.model';
 import { BillingCycle } from '../enums/billing-cycle.enum';
-import { semiStatement, statement, statementDue, statementLine } from '../../testing/statement.fixture';
+import { semiStatement, splitMonthlyStatement, statement, statementDue, statementLine } from '../../testing/statement.fixture';
 
 jest.mock('jspdf', () => ({
   __esModule: true,
@@ -432,6 +432,16 @@ describe('Billing', () => {
         .toBe('Payment received: $181.00 for Jul 15, 2026 (Pat: Succeed)');
     });
 
+    it('toggles the 15th of a monthly family', () => {
+      billingService.getStatements.mockReturnValue(of([splitMonthlyStatement()]));
+      const { c, entry } = loaded();
+      c.togglePaid(entry, dueOf(entry, 1), true);
+      expect(billingService.upsertBillingRecord).toHaveBeenCalledWith(
+        expect.objectContaining({ period_start: '2026-07-15', cycle: 'monthly', amount: 343.9, paid: true }),
+      );
+      expect(dueOf(entry, 1).paid).toBe(true);
+    });
+
     it('toggles a weekly due under its own date', () => {
       billingService.getStatements.mockReturnValue(of([statement({
         cycle: 'weekly',
@@ -543,6 +553,18 @@ describe('Billing', () => {
       c.openOverrideDialog(entry, dueOf(entry, 1), click());
       expect(dueOf(entry, 1).amount).toBeNull();
       expect(entry.total).toBe(181);
+    });
+
+    it('overrides the 15th of a monthly family without touching the 1st', () => {
+      billingService.getStatements.mockReturnValue(of([splitMonthlyStatement()]));
+      const { c, entry } = loaded();
+      dialogResult = { amount_override: 0 };
+      c.openOverrideDialog(entry, dueOf(entry, 1), click());
+      expect(billingService.setAmountOverride).toHaveBeenCalledWith({
+        contact_id: 'c-1', period_start: '2026-07-15', cycle: BillingCycle.MONTHLY, amount_override: 0,
+      });
+      expect(dueOf(entry).amount).toBe(259.35);
+      expect(entry.total).toBe(259.35);
     });
 
     it('labels a weekly due by its date and keys the override on it', () => {
@@ -682,6 +704,18 @@ describe('Billing', () => {
       ]);
       expect(config.showFoot).toBe('lastPage');
       expect(config.footStyles).toEqual({ fillColor: [17, 138, 178] });
+    });
+
+    it('lists both dues of a monthly family and counts them in the footer', () => {
+      billingService.getStatements.mockReturnValue(of([splitMonthlyStatement()]));
+      const { c } = loaded();
+      c.exportPDF();
+      expect(lastTable().body).toEqual([
+        ['Casey Lee', 'Pat: Succeed; Kai: Succeed', 'Monthly', 'Jul 1 $259.35\nJul 15 $343.90', '—', '$603.25'],
+      ]);
+      expect(lastTable().foot).toEqual([
+        ['Grand Total', '', '', '1st $259.35 · 15th $343.90', '', '$603.25'],
+      ]);
     });
 
     it('an ordinary full month has no breakdown rows', () => {
@@ -840,6 +874,17 @@ describe('Billing', () => {
       expect(text(fixture)).toContain('Grand Total');
       expect(text(fixture)).toContain('$362.00');
       expect(text(fixture)).not.toContain('Calculated total');
+    });
+
+    it('renders the 15th of a monthly family with its own amount and paid box', () => {
+      billingService.getStatements.mockReturnValue(of([splitMonthlyStatement()]));
+      const fixture = render();
+      const lines = [...fixture.nativeElement.querySelectorAll('.due-line')] as HTMLElement[];
+      expect(lines).toHaveLength(2);
+      expect(lines[1].textContent).toContain('15th');
+      expect(lines[1].textContent).toContain('$343.90');
+      const boxes = [...fixture.nativeElement.querySelectorAll('td.paid-cell mat-checkbox')] as HTMLElement[];
+      expect(boxes.map(box => box.textContent?.trim())).toEqual(['1st', '15th']);
     });
 
     it('renders labels and the breakdown once a row is opened', () => {
