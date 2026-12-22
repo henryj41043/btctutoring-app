@@ -37,6 +37,11 @@ describe('makeup-repeat', () => {
         .toEqual(new Date(2026, 10, 15));
     });
 
+    it('runs through the last day for make-ups when one is set', () => {
+      expect(repeatUntilBounds(NOW, {service_end_date: '2026-11-15', makeup_end_date: '2026-12-12'} as Student).max)
+        .toEqual(new Date(2026, 11, 12));
+    });
+
     it('keeps the look-ahead when the service ends later, or has no end', () => {
       expect(repeatUntilBounds(NOW, {service_end_date: '2027-06-30'} as Student).max)
         .toEqual(new Date(2027, 0, 31));
@@ -150,7 +155,7 @@ describe('makeup-repeat', () => {
 
   it('explains each skip reason in plain words', () => {
     expect(skipReasonText('expired')).toBe('minutes expire before this date');
-    expect(skipReasonText('after_service_end')).toBe('after the last day of service');
+    expect(skipReasonText('after_service_end')).toBe('after the last day make-ups are allowed');
     expect(skipReasonText('insufficient')).toBe('not enough minutes left');
     expect(skipReasonText('conflict')).toBe('already booked at this time');
   });

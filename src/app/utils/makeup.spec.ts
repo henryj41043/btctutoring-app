@@ -3,7 +3,7 @@ import {
   bankMakeupMinutes,
   consumeMakeupMinutes,
   pruneExpiredBatches,
-  serviceEndInstant,
+  makeupEndInstant,
   unexpiredBatchViews,
 } from './makeup';
 import {Student} from '../models/student.model';
@@ -245,12 +245,12 @@ describe('service end date', () => {
   const after = new Date(2026, 6, 11, 0, 0, 0);
   const fresh = (now: Date) => new Date(now.getTime() - 5 * DAY).toISOString();
 
-  it('serviceEndInstant is the end of the last day', () => {
-    expect(serviceEndInstant(student({service_end_date: '2026-07-10'}))).toEqual(lastDay);
-    expect(serviceEndInstant(student({service_end_date: '2026-07-10T00:00:00'}))).toEqual(lastDay);
-    expect(serviceEndInstant(student())).toBeNull();
-    expect(serviceEndInstant(student({service_end_date: null}))).toBeNull();
-    expect(serviceEndInstant(student({service_end_date: 'soon'}))).toBeNull();
+  it('makeupEndInstant is the end of the last day', () => {
+    expect(makeupEndInstant(student({service_end_date: '2026-07-10'}))).toEqual(lastDay);
+    expect(makeupEndInstant(student({service_end_date: '2026-07-10T00:00:00'}))).toEqual(lastDay);
+    expect(makeupEndInstant(student())).toBeNull();
+    expect(makeupEndInstant(student({service_end_date: null}))).toBeNull();
+    expect(makeupEndInstant(student({service_end_date: 'soon'}))).toBeNull();
   });
 
   it('minutes stay available through the last day', () => {
@@ -271,6 +271,35 @@ describe('service end date', () => {
     expect(availableMakeupMinutes({...s, make_up_never_expire: true}, after)).toBe(0);
     expect(pruneExpiredBatches({...s}, after).make_up_batches).toEqual([]);
     expect(unexpiredBatchViews(s, after)).toEqual([]);
+  });
+
+  describe('with a last day for make-ups', () => {
+    const extended = {service_end_date: '2026-07-10', makeup_end_date: '2026-07-31'};
+    const lastMakeupDay = new Date(2026, 6, 31, 23, 59, 59, 999);
+
+    it('make-ups end on that day, not with the service', () => {
+      expect(makeupEndInstant(student(extended))).toEqual(lastMakeupDay);
+    });
+
+    it('a blank or earlier make-up date leaves the service end in charge', () => {
+      expect(makeupEndInstant(student({...extended, makeup_end_date: null}))).toEqual(lastDay);
+      expect(makeupEndInstant(student({...extended, makeup_end_date: '2026-07-01'}))).toEqual(lastDay);
+      expect(makeupEndInstant(student({makeup_end_date: '2026-07-31'}))).toBeNull();
+    });
+
+    it('keeps the minutes through that day, then expires them', () => {
+      const s = student({...extended, make_up_batches: [{minutes: 45, earned_date: fresh(after)}]});
+      expect(availableMakeupMinutes(s, after)).toBe(45);
+      expect(availableMakeupMinutes(s, lastMakeupDay)).toBe(45);
+      expect(availableMakeupMinutes(s, new Date(2026, 7, 1))).toBe(0);
+      expect(unexpiredBatchViews(s, after)[0].expires).toEqual(lastMakeupDay);
+    });
+
+    it('never extends the 90-day life of the minutes', () => {
+      const old = new Date(after.getTime() - 90 * DAY).toISOString();
+      const s = student({...extended, make_up_batches: [{minutes: 45, earned_date: old}]});
+      expect(availableMakeupMinutes(s, after)).toBe(0);
+    });
   });
 
   it('a legacy scalar balance expires too', () => {

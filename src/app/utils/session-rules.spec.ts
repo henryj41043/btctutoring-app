@@ -274,6 +274,23 @@ describe('session-rules', () => {
       );
     });
 
+    it('follows the last day for make-ups when one is set', () => {
+      const extended = {...ending, makeup_end_date: '2026-10-31'} as Student;
+      expect(makeupAfterServiceEndError(extended, new Date(2026, 9, 16))).toBeNull();
+      expect(makeupAfterServiceEndError(extended, new Date(2026, 9, 31))).toBeNull();
+      expect(makeupAfterServiceEndError(extended, new Date(2026, 10, 1))).toBe(
+        "Sam's make-ups are allowed through Oct 31, 2026. Make-up sessions can't be scheduled after that date.",
+      );
+      expect(makeupAfterServiceEndError({...extended, name: undefined} as unknown as Student, new Date(2026, 10, 1)))
+        .toContain("This student's make-ups are allowed through Oct 31, 2026.");
+    });
+
+    it('an earlier make-up date never shortens the service', () => {
+      const odd = {...ending, makeup_end_date: '2026-10-01'} as Student;
+      expect(makeupAfterServiceEndError(odd, new Date(2026, 9, 15))).toBeNull();
+      expect(makeupAfterServiceEndError(odd, new Date(2026, 9, 16))).toContain('service ends Oct 15, 2026');
+    });
+
     it('names a nameless student generically', () => {
       expect(makeupAfterServiceEndError({...ending, name: undefined} as unknown as Student, new Date(2026, 9, 16)))
         .toBe("This student's service ends Oct 15, 2026. Make-up sessions can't be scheduled after that date.");

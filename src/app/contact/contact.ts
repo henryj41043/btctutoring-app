@@ -1232,6 +1232,8 @@ export class Contact implements OnInit {
             name: s.name,
             status: target,
             ...(end ? {service_end_date: end, end_status: target} : {}),
+            // Service stops now, make-ups included.
+            ...(end && s.makeup_end_date ? {makeup_end_date: null} : {}),
           } as Student)
           .pipe(
             switchMap(() => this.scheduleService.deleteFuturePendingSessions(s.id!)),

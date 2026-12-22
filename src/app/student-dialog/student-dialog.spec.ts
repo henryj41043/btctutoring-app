@@ -1675,6 +1675,106 @@ describe('StudentDialog', () => {
       });
     });
 
+    describe('the last day for make-ups', () => {
+      const ending = (over: Partial<Student> = {}): Student =>
+        active({ service_end_date: key(inMonths(1)), ...over });
+      const makeupEnd = (c: StudentDialog) => form(c).get('makeup_end_date')!;
+
+      it('loads the stored date, blank by default', () => {
+        expect(makeupEnd(build({ mode: 'edit', student: ending({ makeup_end_date: '2026-11-15' }) })).value)
+          .toEqual(new Date(2026, 10, 15));
+        TestBed.resetTestingModule();
+        expect(makeupEnd(build({ mode: 'edit', student: ending() })).value).toBeNull();
+      });
+
+      it('is saved with the end date and never prompts by itself', () => {
+        const c = build({ mode: 'edit', student: ending() });
+        makeupEnd(c).setValue(inMonths(2));
+        c.save();
+        expect(saved().makeup_end_date).toBe(key(inMonths(2)));
+        expect(saved().service_end_date).toBe(key(inMonths(1)));
+        expect(saved().status).toBe(StudentStatus.ACTIVE_STUDENT);
+        expect(scheduleService.futurePendingTutoring).not.toHaveBeenCalled();
+      });
+
+      it('may be the end date itself, never before it', () => {
+        const c = build({ mode: 'edit', student: ending() });
+        makeupEnd(c).setValue(inDays(1));
+        c.save();
+        expect(studentService.updateStudent).not.toHaveBeenCalled();
+        expect(c.hasError).toBe(true);
+        expect(c.errorMessage).toBe("The last day for make-ups can't be before the service end date.");
+        makeupEnd(c).setValue(inMonths(1));
+        c.save();
+        expect(saved().makeup_end_date).toBe(key(inMonths(1)));
+      });
+
+      it('an end date moved past it has to be settled before saving', () => {
+        const c = build({ mode: 'edit', student: ending({ makeup_end_date: key(inMonths(2)) }) });
+        form(c).get('service_end_date')?.setValue(inMonths(3));
+        c.save();
+        expect(studentService.updateStudent).not.toHaveBeenCalled();
+      });
+
+      it('blanking a stored date sends null; one never set sends nothing', () => {
+        const c = build({ mode: 'edit', student: ending({ makeup_end_date: key(inMonths(2)) }) });
+        makeupEnd(c).setValue(null);
+        c.save();
+        expect(saved().makeup_end_date).toBeNull();
+        TestBed.resetTestingModule();
+        build({ mode: 'edit', student: ending() }).save();
+        expect('makeup_end_date' in saved()).toBe(false);
+      });
+
+      it('goes with a cleared end date', () => {
+        const c = build({ mode: 'edit', student: ending({ makeup_end_date: key(inMonths(2)) }) });
+        form(c).get('service_end_date')?.setValue(null);
+        c.save();
+        expect(saved().service_end_date).toBeNull();
+        expect(saved().makeup_end_date).toBeNull();
+      });
+
+      it('goes when the student leaves Active now', () => {
+        const c = build({ mode: 'edit', student: ending({ makeup_end_date: key(inMonths(2)) }) });
+        form(c).get('status')?.setValue(StudentStatus.PAST_STUDENT);
+        c.save();
+        expect(saved().service_end_date).toBe(key(today));
+        expect(saved().makeup_end_date).toBeNull();
+      });
+
+      it('is left alone on an ordinary save of a student no longer in service', () => {
+        const c = build({
+          mode: 'edit',
+          student: active({
+            status: StudentStatus.PAST_STUDENT, service_end_date: '2026-01-31', makeup_end_date: '2026-02-28',
+          }),
+        });
+        c.save();
+        expect('makeup_end_date' in saved()).toBe(false);
+      });
+
+      it('the earliest choice is the end date, or today once that has passed', () => {
+        const min = (c: StudentDialog) => (c as unknown as { makeupEndMin: Date }).makeupEndMin;
+        expect(min(build({ mode: 'edit', student: ending() }))).toEqual(inMonths(1));
+        TestBed.resetTestingModule();
+        expect(min(build({ mode: 'edit', student: active({ service_end_date: key(inDays(-3)) }) }))).toEqual(today);
+        TestBed.resetTestingModule();
+        expect(min(build({ mode: 'edit', student: active() }))).toEqual(today);
+      });
+
+      it('is offered only next to an end date', () => {
+        build({ mode: 'edit', student: active() });
+        const fixture = TestBed.createComponent(StudentDialog);
+        fixture.detectChanges();
+        const field = () => fixture.nativeElement.querySelector('[formControlName="makeup_end_date"]');
+        expect(field()).toBeNull();
+        form(fixture.componentInstance).get('service_end_date')!.setValue(inMonths(1));
+        fixture.componentRef.changeDetectorRef.markForCheck();
+        fixture.detectChanges();
+        expect(field()).not.toBeNull();
+      });
+    });
+
     describe('leaving Active', () => {
       it('ends service today and records the new status as the end status', () => {
         const c = build({ mode: 'edit', student: active() });

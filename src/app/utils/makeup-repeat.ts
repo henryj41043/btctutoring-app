@@ -4,7 +4,7 @@ import {MakeupCandidate, MakeupSkipReason} from '../models/makeup-set.model';
 import {SessionType} from '../enums/session-type.enum';
 import {SessionStatus} from '../enums/session-status.enum';
 import {combineDateTime} from './session-times';
-import {serviceEndInstant} from './makeup';
+import {makeupEndInstant} from './makeup';
 import {HORIZON_MONTHS_AHEAD} from './pending-package';
 
 /** A set holds at most this many make-ups (the service enforces it too). */
@@ -23,11 +23,11 @@ export const REPEAT_WEEKDAYS: readonly {day: number; label: string}[] = [
 
 /**
  * How far a set may run: through the last day of the calendar look-ahead, or
- * the student's last day of service when that comes first.
+ * the student's last day for make-ups when that comes first.
  */
 export function repeatUntilBounds(now: Date, student: Student | undefined): {min: Date; max: Date} {
   const horizon = new Date(now.getFullYear(), now.getMonth() + HORIZON_MONTHS_AHEAD + 1, 0);
-  const end = student ? serviceEndInstant(student) : null;
+  const end = student ? makeupEndInstant(student) : null;
   const max = end && end.getTime() < horizon.getTime()
     ? new Date(end.getFullYear(), end.getMonth(), end.getDate())
     : horizon;
@@ -101,7 +101,7 @@ export function skipReasonText(reason: MakeupSkipReason): string {
     case 'expired':
       return 'minutes expire before this date';
     case 'after_service_end':
-      return 'after the last day of service';
+      return 'after the last day make-ups are allowed';
     case 'conflict':
       return 'already booked at this time';
     default:

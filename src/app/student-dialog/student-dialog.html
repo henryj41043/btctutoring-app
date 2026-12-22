@@ -306,7 +306,7 @@
             <p class="planning-overrides-hint">
               The last day of service. The final month is prorated to this date (the week of the end
               date is billed by the month holding most of its days), later sessions are removed, and
-              make-up minutes expire with it.
+              make-up minutes expire with it unless make-ups are allowed longer.
             </p>
             <mat-form-field>
               <mat-label>Service End Date</mat-label>
@@ -323,8 +323,21 @@
                     <mat-option [value]="endOption">{{ endOption }}</mat-option>
                   }
                 </mat-select>
-                <mat-hint>Applied automatically the morning after</mat-hint>
+                <mat-hint>Applied automatically the morning after the last day</mat-hint>
               </mat-form-field>
+              <mat-form-field>
+                <mat-label>Make-ups Allowed Through</mat-label>
+                <input matInput [matDatepicker]="makeupEndPicker" [min]="makeupEndMin" formControlName="makeup_end_date">
+                <mat-datepicker-toggle [for]="makeupEndPicker" matSuffix/>
+                <mat-datepicker #makeupEndPicker/>
+                <mat-hint>Blank = make-ups end with service</mat-hint>
+              </mat-form-field>
+              @if (studentForm.get('makeup_end_date')?.value) {
+                <p class="planning-overrides-hint">
+                  The student stays Active through this day so make-ups can be booked and held.
+                  Billing still stops at the service end date, and minutes still expire after 90 days.
+                </p>
+              }
             }
             @if (shortNotice) {
               <p class="short-notice">

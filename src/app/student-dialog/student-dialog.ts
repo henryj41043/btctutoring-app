@@ -197,6 +197,8 @@ export class StudentDialog implements OnInit {
       // Billing v2: the last day of service and the status that follows it.
       service_end_date: [this.toDate((student.service_end_date ?? '').slice(0, 10))],
       end_status: [student.end_status ?? StudentStatus.PAST_STUDENT],
+      // Client 2026-12-21: make-ups may run past the end date, up to this day.
+      makeup_end_date: [this.toDate((student.makeup_end_date ?? '').slice(0, 10))],
       // Carried through untouched — owned by the Manage Schedule + billing flows.
       schedule: [student.schedule ?? null],
       // Set by Manage Schedule when the first schedule is created; an admin
@@ -242,6 +244,12 @@ export class StudentDialog implements OnInit {
   /** The end date being entered, as 'YYYY-MM-DD' (undefined when blank). */
   private get endDateKey(): string | undefined {
     return this.toDateString(this.studentForm.get('service_end_date')?.value) || undefined;
+  }
+
+  /** The earliest last day for make-ups offered: the end date, or today once that has passed. */
+  get makeupEndMin(): Date {
+    const end = this.toDate(this.endDateKey);
+    return end && end.getTime() > this.today.getTime() ? end : this.today;
   }
 
   /** e.g. 'Oct 15, 2026' for the confirmation and hints. */
@@ -369,6 +377,26 @@ export class StudentDialog implements OnInit {
     }
     if (!student.end_status) {
       delete student.end_status;
+    }
+    this.applyMakeupEnd(student);
+  }
+
+  /**
+   * The last day for make-ups as it will be saved. It belongs to a student in
+   * service with an end date: clearing that date, or leaving Active now,
+   * drops it. A student already out of service keeps what is stored.
+   */
+  private applyMakeupEnd(student: Student): void {
+    const inService = student.status === StudentStatus.ACTIVE_STUDENT;
+    const entered = inService && student.service_end_date
+      ? this.toDateString(this.studentForm.get('makeup_end_date')?.value)
+      : undefined;
+    if (entered) {
+      student.makeup_end_date = entered;
+    } else if (this.data.student?.makeup_end_date && (inService || this.leavingActive(student))) {
+      student.makeup_end_date = null;
+    } else {
+      delete student.makeup_end_date;
     }
   }
 
@@ -857,6 +885,10 @@ export class StudentDialog implements OnInit {
     }
     this.applyPricing(student);
     this.applyServiceEnd(student);
+    if (student.service_end_date && student.makeup_end_date && student.makeup_end_date < student.service_end_date) {
+      this.fail("The last day for make-ups can't be before the service end date.");
+      return;
+    }
     const movedStart = this.applyPackageStart(student, raw.package_start_date);
     const changes = this.pendingChangesFromRows(pendingRows as Record<string, unknown>[]);
     if (movedStart && changes.some(c => c.effective && c.effective <= movedStart)) {
