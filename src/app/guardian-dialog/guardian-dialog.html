@@ -1,0 +1,72 @@
+<h2 mat-dialog-title>
+  @switch (data.mode) {
+    @case ('add') { Add parent or guardian }
+    @case ('edit') { Edit {{name}} }
+    @default { Remove {{name}} from the family? }
+  }
+</h2>
+<mat-dialog-content [formGroup]="form">
+  @if (data.mode === 'remove') {
+    <p class="guardian-hint">
+      {{name}} will no longer be linked to this family. Their contact is kept.
+    </p>
+  } @else {
+    @if (data.mode === 'add') {
+      <mat-button-toggle-group class="guardian-source" [(ngModel)]="source" [ngModelOptions]="{standalone: true}"
+                               aria-label="Who to add">
+        <mat-button-toggle value="new">New person</mat-button-toggle>
+        <mat-button-toggle value="existing">Existing contact</mat-button-toggle>
+      </mat-button-toggle-group>
+      @if (source === 'existing') {
+        <app-filter-select class="guardian-wide" label="Contact" [options]="existingOptions"
+                           formControlName="contact_id"/>
+      } @else {
+        <div class="guardian-grid">
+          <mat-form-field>
+            <mat-label>First Name</mat-label>
+            <input matInput formControlName="first_name" autocomplete="off">
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Last Name</mat-label>
+            <input matInput formControlName="last_name" autocomplete="off">
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Email Address</mat-label>
+            <input matInput formControlName="email" type="email" autocomplete="off">
+            @if (form.controls['email'].hasError('email')) {
+              <mat-error>Enter a valid email address</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Phone Number</mat-label>
+            <input matInput appPhoneFormat formControlName="phone_number" type="tel" autocomplete="off">
+            @if (form.controls['phone_number'].hasError('phoneNumber')) {
+              <mat-error>Valid Phone Number Required</mat-error>
+            }
+          </mat-form-field>
+        </div>
+      }
+    }
+    <mat-form-field class="guardian-wide">
+      <mat-label>Relationship (optional)</mat-label>
+      <input matInput formControlName="relationship" maxlength="40" placeholder="Father, Grandmother…"
+             autocomplete="off">
+    </mat-form-field>
+    @if (data.mode === 'add') {
+      <p class="guardian-hint">The bill and family emails still go to the main parent only.</p>
+    }
+  }
+  @if (error) {
+    <p class="dialog-error" role="alert">{{error}}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton type="button" (click)="cancel()" [disabled]="working">Cancel</button>
+  <button mat-raised-button color="primary" type="button" (click)="confirm()" [disabled]="working">
+    @if (working) {
+      <mat-spinner [diameter]="20"></mat-spinner>
+    } @else {
+      {{data.mode === 'add' ? 'Add' : data.mode === 'edit' ? 'Save' : 'Remove'}}
+    }
+  </button>
+</mat-dialog-actions>

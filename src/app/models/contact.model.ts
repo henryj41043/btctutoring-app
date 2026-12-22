@@ -15,6 +15,12 @@ export class Contact {
   city?: string;
   state?: string;
   zip?: string;
+  /**
+   * Set only on an extra parent or guardian: the main parent's contact id and
+   * how they relate to the family. Changed through the guardian routes alone.
+   */
+  family_id?: string;
+  relationship?: string;
   service?: Service;
   /** StaffStatus values for Hiring contacts; ParentStatus values for Tutoring. */
   status?: string;

@@ -55,6 +55,7 @@ describe('Contact', () => {
     getContacts: jest.fn(),
     getStaff: jest.fn(),
     updateContact: jest.fn(),
+    getGuardians: jest.fn(() => of([])),
     updateOwnAvailability: jest.fn(),
     adminCreateUser: jest.fn(),
     adminDeleteUser: jest.fn(),
@@ -2301,4 +2302,72 @@ describe('Contact', () => {
     });
   });
 
+
+  describe('families with several parents', () => {
+    const extra = () => fullContact({ id: 'x', first_name: 'Will', family_id: 'c-1', relationship: 'Father' });
+    const render = (loaded: ContactModel, id: string) => {
+      contactService.getContact.mockImplementation((wanted: string) =>
+        of([wanted === 'x' ? loaded : fullContact(wanted === id ? loaded : {})]));
+      build(id);
+      const fixture = TestBed.createComponent(Contact);
+      fixture.componentInstance.id = id;
+      fixture.detectChanges();
+      return { c: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, fixture };
+    };
+    const hidden = (el: HTMLElement, name: string) => el.querySelector<HTMLElement>(name)!.hidden;
+
+    beforeEach(() => {
+      isAdmin = true;
+      isSupportStaff = false;
+      defaults();
+      router.navigate.mockClear();
+    });
+    afterEach(() => contactService.getContact.mockReset());
+
+    it('the main parent has the parents block and every section', () => {
+      const { el } = render(fullContact(), 'c-1');
+      expect(el.querySelector('app-contact-guardians')).toBeTruthy();
+      expect(el.querySelector('.family-banner')).toBeNull();
+      expect(hidden(el, '.contact-tutoring')).toBe(false);
+      expect(hidden(el, '.contact-billing')).toBe(false);
+    });
+
+    it('staff have no parents block', () => {
+      const { el } = render(fullContact({ service: Service.HIRING }), 'c-1');
+      expect(el.querySelector('app-contact-guardians')).toBeNull();
+    });
+
+    it('an extra parent points to the family instead of repeating it', () => {
+      const { el } = render(extra(), 'x');
+      const banner = el.querySelector('.family-banner')!;
+      expect(banner.textContent!.replace(/\s+/g, ' ')).toContain('Father in the family of Ada Lovelace');
+      expect(el.querySelector('app-contact-guardians')).toBeNull();
+      for (const section of ['.contact-tutoring', '.contact-billing', '.contact-onboarding']) {
+        expect(hidden(el, section)).toBe(true);
+      }
+      expect(el.querySelector('mat-select[formcontrolname="status"]')).toBeNull();
+      banner.querySelector('button')!.click();
+      expect(router.navigate).toHaveBeenCalledWith(['/contacts', 'c-1']);
+    });
+
+    it('still names a family whose main parent cannot be read', () => {
+      contactService.getContact.mockImplementation((wanted: string) =>
+        wanted === 'x' ? of([{ ...extra(), relationship: undefined }]) : throwError(() => new Error('boom')));
+      build('x');
+      const fixture = TestBed.createComponent(Contact);
+      fixture.componentInstance.id = 'x';
+      fixture.detectChanges();
+      const banner = (fixture.nativeElement as HTMLElement).querySelector('.family-banner')!;
+      expect(banner.textContent!.replace(/\s+/g, ' ')).toContain('Parent or guardian in the family of another contact');
+    });
+
+    it('is still an extra parent after saving', () => {
+      const { c, el, fixture } = render(extra(), 'x');
+      form(c).markAsDirty();
+      c.updateContact();
+      fixture.detectChanges();
+      expect(contactService.updateContact).toHaveBeenCalled();
+      expect(el.querySelector('.family-banner')).toBeTruthy();
+    });
+  });
 });

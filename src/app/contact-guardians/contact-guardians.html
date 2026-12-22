@@ -1,0 +1,40 @@
+<div class="guardians-header">
+  <h3>Other Parents &amp; Guardians</h3>
+  <button matIconButton type="button" (click)="openDialog('add')"
+          matTooltip="Add parent or guardian" aria-label="Add parent or guardian">
+    <mat-icon>person_add</mat-icon>
+  </button>
+</div>
+@if (failed) {
+  <p class="guardians-empty">The other parents could not be loaded. Reload the page to try again.</p>
+} @else if (guardians) {
+  @for (guardian of guardians; track guardian.id) {
+    <div class="guardian-row">
+      <div class="guardian-details">
+        <button type="button" class="guardian-name" (click)="openContact(guardian)">{{nameOf(guardian)}}</button>
+        @if (guardian.relationship) {
+          <span class="btc-chip btc-chip--info">{{guardian.relationship}}</span>
+        }
+        <div class="guardian-contact">
+          @if (guardian.email) {
+            <span>{{guardian.email}}</span>
+          }
+          @if (guardian.phone_number) {
+            <span>{{guardian.phone_number | phone}}</span>
+          }
+        </div>
+      </div>
+      <button matIconButton type="button" (click)="openDialog('edit', guardian)"
+              matTooltip="Edit relationship" [attr.aria-label]="'Edit ' + nameOf(guardian)">
+        <mat-icon>edit</mat-icon>
+      </button>
+      <button matIconButton type="button" (click)="openDialog('remove', guardian)"
+              matTooltip="Remove from the family"
+              [attr.aria-label]="'Remove ' + nameOf(guardian) + ' from the family'">
+        <mat-icon>link_off</mat-icon>
+      </button>
+    </div>
+  } @empty {
+    <p class="guardians-empty">No other parents or guardians.</p>
+  }
+}

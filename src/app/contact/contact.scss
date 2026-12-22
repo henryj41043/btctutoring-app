@@ -66,6 +66,38 @@
   gap: 12px;
 }
 
+.contact-guardians {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--btc-sky) 45%, transparent);
+}
+
+/* An extra parent's page: which family they belong to */
+.family-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--btc-radius-sm);
+  background: color-mix(in srgb, var(--btc-sky) 18%, transparent);
+
+  mat-icon {
+    flex: 0 0 auto;
+  }
+}
+
+.family-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--btc-teal-deep);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .student-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

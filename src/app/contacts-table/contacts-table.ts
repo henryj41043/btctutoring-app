@@ -26,6 +26,7 @@ import {NoteService} from '../services/note.service';
 import {Note} from '../models/note.model';
 import {AuthService} from '../services/auth.service';
 import {Contact} from '../models/contact.model';
+import {ContactRow, withFamily} from '../utils/family';
 import {UserGroup} from '../enums/user-group.enum';
 import {ContactService} from '../services/contact.service';
 import {Response} from '../models/response.model';
@@ -96,7 +97,7 @@ export class ContactsTable implements OnInit {
   private static readonly APPLICANT_STATUSES: readonly string[] =
     ['Inquiry submitted', 'Declined offer', 'BTC not Pursuing'];
   contactColumns: string[] = [...ContactsTable.BASE_COLUMNS];
-  dataSource = new MatTableDataSource<Contact>([]);
+  dataSource = new MatTableDataSource<ContactRow>([]);
   protected readonly statusChipClass = contactStatusChipClass;
   protected readonly serviceOptions: string[] = Object.values(Service);
   /** Display labels across both status families (parent + staff), deduped. */
@@ -147,7 +148,7 @@ export class ContactsTable implements OnInit {
       const haystack = [
         contact.first_name, contact.last_name, contact.email,
         contact.phone_number, contact.service,
-        contact.status, this.statusLabel(contact),
+        contact.status, this.statusLabel(contact), contact.family_name,
       ].join(' ').toLowerCase();
       return haystack.includes(this.filterText);
     };
@@ -279,7 +280,7 @@ export class ContactsTable implements OnInit {
         return EMPTY;
       })
     ).subscribe(response => {
-      this.dataSource.data = response as Contact[];
+      this.dataSource.data = withFamily(response);
       this.loading = false;
       this.cdr.markForCheck();
     });

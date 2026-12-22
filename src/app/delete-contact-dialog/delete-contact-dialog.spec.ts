@@ -14,7 +14,7 @@ import { Contact } from '../models/contact.model';
 
 describe('DeleteContactDialog', () => {
   const dialogRef = { close: jest.fn() };
-  const contactService = { adminDeleteUser: jest.fn(), deleteContact: jest.fn() };
+  const contactService = { adminDeleteUser: jest.fn(), deleteContact: jest.fn(), getGuardians: jest.fn() };
   const studentService = { getStudentsByContact: jest.fn(), deleteStudent: jest.fn() };
   const noteService = { getNotesByRecipient: jest.fn(), deleteNote: jest.fn() };
   const authService = { contact: () => ({ id: 'me' }) };
@@ -24,6 +24,7 @@ describe('DeleteContactDialog', () => {
   const scholarshipService = { getScholarshipRecordsByContact: jest.fn(), deleteForContact: jest.fn() };
 
   beforeEach(() => {
+    contactService.getGuardians.mockReturnValue(of([]));
     documentService.getDocumentsForContact.mockReturnValue(of([]));
     documentService.deleteForContact.mockReturnValue(of({ deleted: 0 }));
     emailService.getEmailsForContact.mockReturnValue(of([]));
@@ -278,5 +279,43 @@ describe('DeleteContactDialog', () => {
       'Failed to delete the contact. Please try again.',
     );
     expect(dialogRef.close).not.toHaveBeenCalled();
+  });
+
+  describe('the main parent of a family with other parents linked', () => {
+    beforeEach(() => {
+      studentService.getStudentsByContact.mockClear();
+      contactService.deleteContact.mockClear();
+      dialogRef.close.mockClear();
+    });
+    const error = (c: DeleteContactDialog) => (c as unknown as { error: string | null }).error;
+
+    it('is refused before anything is deleted', () => {
+      contactService.getGuardians.mockReturnValue(of([{ id: 'x', first_name: 'Will', last_name: 'King' }]));
+      const component = build({ id: 'c-1' });
+      component.confirm();
+      expect(contactService.getGuardians).toHaveBeenCalledWith('c-1');
+      expect(error(component)).toBe(
+        'Will King is linked to this family. Remove the link on the contact page first.');
+      expect(studentService.getStudentsByContact).not.toHaveBeenCalled();
+      expect(contactService.deleteContact).not.toHaveBeenCalled();
+      expect(dialogRef.close).not.toHaveBeenCalled();
+    });
+
+    it('names everyone who is linked', () => {
+      contactService.getGuardians.mockReturnValue(of([
+        { id: 'x', first_name: 'Will', last_name: '' }, { id: 'y', first_name: 'Bea', last_name: '' }]));
+      const component = build({ id: 'c-1' });
+      component.confirm();
+      expect(error(component)).toBe(
+        'Will and Bea are linked to this family. Remove the links on the contact page first.');
+    });
+
+    it('deletes nothing when the links cannot be checked', () => {
+      contactService.getGuardians.mockReturnValue(throwError(() => new Error('boom')));
+      const component = build({ id: 'c-1' });
+      component.confirm();
+      expect(error(component)).toBe('Failed to delete the contact. Please try again.');
+      expect(studentService.getStudentsByContact).not.toHaveBeenCalled();
+    });
   });
 });

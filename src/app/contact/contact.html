@@ -6,6 +6,16 @@
         <mat-icon>delete</mat-icon>
       </button>
     }
+    @if (isExtraParent) {
+      <p class="family-banner">
+        <mat-icon>family_restroom</mat-icon>
+        <span>
+          {{relationshipLabel}} in the family of
+          <button type="button" class="family-link" (click)="openFamily()">{{familyName}}</button>.
+          Status, students and billing are on that page.
+        </span>
+      </p>
+    }
     <div class="contact-main" [formGroup]="contactForm">
       <mat-form-field>
         <mat-label>First Name</mat-label>
@@ -65,17 +75,19 @@
           </mat-form-field>
         </div>
       }
-      <mat-form-field>
-        <mat-label>Select Service</mat-label>
-        <mat-select formControlName="service">
-          @for (serviceOption of serviceOptions; track serviceOption) {
-            <mat-option [value]="serviceOption">{{serviceOption}}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      @if (!isExtraParent) {
+        <mat-form-field>
+          <mat-label>Select Service</mat-label>
+          <mat-select formControlName="service">
+            @for (serviceOption of serviceOptions; track serviceOption) {
+              <mat-option [value]="serviceOption">{{serviceOption}}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
       <!-- Family-level lifecycle; deactivating values cascade onto the
            family's students on save. -->
-      @if (contactForm.controls['service'].value === Service.TUTORING) {
+      @if (contactForm.controls['service'].value === Service.TUTORING && !isExtraParent) {
         <mat-form-field>
           <mat-label>Select Status</mat-label>
           <mat-select formControlName="status">
@@ -142,6 +154,9 @@
         }
       }
     </div>
+    @if (isMainParent) {
+      <app-contact-guardians class="contact-guardians" [contactId]="id"/>
+    }
   </div>
   <!-- Notes are for admins only: a tutor never sees what was written on
        their own record (client 2026-10-02). -->
@@ -219,7 +234,7 @@
   </div>
   }
   <div class="contact-tutoring contact-section"
-       [hidden]="contactForm.controls['service'].value === Service.NEWSLETTER || contactForm.controls['service'].value === Service.EMPLOYMENT_INQUIRY">
+       [hidden]="isExtraParent || contactForm.controls['service'].value === Service.NEWSLETTER || contactForm.controls['service'].value === Service.EMPLOYMENT_INQUIRY">
     <!-- Support Staff have no roster and no tutor settings: both sections stay off their page. -->
     @if (contactForm.controls['service'].value === Service.HIRING && !authService.isSupportStaff()) {
       <h2>Student Roster</h2>
@@ -345,7 +360,7 @@
     }
   </div>
   <div class="contact-billing contact-section" [formGroup]="contactForm"
-       [hidden]="contactForm.controls['service'].value === Service.NEWSLETTER || contactForm.controls['service'].value === Service.EMPLOYMENT_INQUIRY">
+       [hidden]="isExtraParent || contactForm.controls['service'].value === Service.NEWSLETTER || contactForm.controls['service'].value === Service.EMPLOYMENT_INQUIRY">
     @if (contactForm.controls['service'].value === Service.HIRING && !authService.isSupportStaff()) {
       <h2>BTC Tutor Information</h2>
       <div class="scholarship-grid">
@@ -477,7 +492,7 @@
       </div>
     }
   </div>
-  <div class="contact-onboarding contact-section" [formGroup]="contactForm" [hidden]="contactForm.controls['service'].value === Service.NEWSLETTER">
+  <div class="contact-onboarding contact-section" [formGroup]="contactForm" [hidden]="isExtraParent || contactForm.controls['service'].value === Service.NEWSLETTER">
     @if (contactForm.controls['service'].value === Service.HIRING || contactForm.controls['service'].value === Service.EMPLOYMENT_INQUIRY) {
       <h2>Hiring Process</h2>
       <div class="onboarding-grid">

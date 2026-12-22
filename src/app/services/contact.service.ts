@@ -4,6 +4,7 @@ import {HttpClient, HttpParams} from '@angular/common/http';
 import {concat, Observable, of, tap} from 'rxjs';
 import {Response} from '../models/response.model';
 import {Contact} from '../models/contact.model';
+import {AddGuardianRequest, Guardian} from '../models/guardian.model';
 import {FamilyView} from '../models/family-view.model';
 import {AvailabilityBlock} from '../models/availability-block.model';
 
@@ -78,6 +79,34 @@ export class ContactService {
     return this.httpClient
       .delete<Response>(`${this.baseUrl}/contacts/${id}`)
       .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  /** The extra parents and guardians linked to a family, by its main parent. */
+  getGuardians(familyId: string): Observable<Guardian[]> {
+    return this.httpClient.get<Guardian[]>(this.guardiansUrl(familyId));
+  }
+
+  addGuardian(familyId: string, request: AddGuardianRequest): Observable<{id: string}> {
+    return this.httpClient
+      .post<{id: string}>(this.guardiansUrl(familyId), request)
+      .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  updateGuardian(familyId: string, id: string, change: {relationship: string}): Observable<{id: string}> {
+    return this.httpClient
+      .put<{id: string}>(`${this.guardiansUrl(familyId)}/${id}`, change)
+      .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  /** Unlinks someone from the family; their contact stays. */
+  removeGuardian(familyId: string, id: string): Observable<{id: string}> {
+    return this.httpClient
+      .delete<{id: string}>(`${this.guardiansUrl(familyId)}/${id}`)
+      .pipe(tap(() => (this.summaryCache = null)));
+  }
+
+  private guardiansUrl(familyId: string): string {
+    return `${this.baseUrl}/contacts/${familyId}/guardians`;
   }
 
   adminCreateUser(email: string, group: string, id: string): Observable<any> {

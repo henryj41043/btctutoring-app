@@ -65,6 +65,7 @@ import {ScheduleService} from '../services/schedule.service';
 import {PackageService} from '../services/package.service';
 import {PackageRow} from '../models/package-row.model';
 import {PackageCatalog, toCatalog} from '../utils/package-config';
+import {ContactGuardians} from '../contact-guardians/contact-guardians';
 import {ContactRemindersSection} from '../contact-reminders-section/contact-reminders-section';
 import {ContactEmailsSection} from '../contact-emails-section/contact-emails-section';
 import {ContactDocumentsSection} from '../contact-documents-section/contact-documents-section';
@@ -96,6 +97,7 @@ const ADDRESS_CONTROLS = ['address_line1', 'address_line2', 'city', 'state', 'zi
     MatSortModule,
     MatPaginatorModule,
     PhoneFormatDirective,
+    ContactGuardians,
     ContactRemindersSection,
     ContactEmailsSection,
     ContactDocumentsSection,
@@ -154,6 +156,8 @@ export class Contact implements OnInit {
   // IDs already fetched individually (former staff) — guards refetch loops.
   private individuallyFetchedTutorIds = new Set<string>();
   protected contactLoading: boolean = true;
+  /** An extra parent's family, by its main parent's name. */
+  protected familyName: string = 'another contact';
   protected studentsLoading: boolean = true;
   protected notesLoading: boolean = true;
   protected readonly usStates = US_STATES;
@@ -452,12 +456,48 @@ export class Contact implements OnInit {
       this.loadedContact = contacts[0];
       this.buildContactForm(contacts[0]);
       this.contactLoading = false;
+      this.loadFamilyName(contacts[0]?.family_id);
       // Only staff have a tutor roster - a parent page was previously firing
       // this (always-empty) fetch too.
       if (contacts[0]?.service === Service.HIRING && !this.authService.isSupportStaff()) {
         this.loadRosterStudents();
       }
     });
+  }
+
+  /** An extra parent or guardian: the family lives on the main parent's page. */
+  protected get isExtraParent(): boolean {
+    return !!this.loadedContact?.family_id;
+  }
+
+  /** A family's main parent, whose page manages the other parents. */
+  protected get isMainParent(): boolean {
+    return this.authService.isAdmin() && this.loadedContact?.service === Service.TUTORING && !this.isExtraParent;
+  }
+
+  /** 'Father' or 'Parent or guardian', for the line naming the family. */
+  protected get relationshipLabel(): string {
+    return this.loadedContact?.relationship || 'Parent or guardian';
+  }
+
+  private loadFamilyName(familyId: string | undefined): void {
+    if (!familyId) {
+      return;
+    }
+    this.contactService.getContact(familyId).pipe(
+      catchError(error => {
+        console.log(error);
+        return EMPTY;
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(([main]) => {
+      this.familyName = (main && contactDisplayName(main)) || this.familyName;
+      this.cdr.markForCheck();
+    });
+  }
+
+  protected openFamily(): void {
+    void this.router.navigate(['/contacts', this.loadedContact!.family_id]);
   }
 
   private buildContactForm(contact: _Contact) {
@@ -1192,7 +1232,12 @@ export class Contact implements OnInit {
         })
       )
       .subscribe(() => {
-        this.loadedContact = contact;
+        // The form does not carry the family link, and saving never changes it.
+        this.loadedContact = {
+          ...contact,
+          family_id: this.loadedContact?.family_id,
+          relationship: this.loadedContact?.relationship,
+        };
         this.updatedSuccessfully = true;
         this.updateError = false;
         this.contactForm.markAsPristine();

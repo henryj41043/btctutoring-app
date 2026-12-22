@@ -20,6 +20,7 @@ import {EmailService} from '../services/email.service';
 import {ReminderService} from '../services/reminder.service';
 import {ScholarshipService} from '../services/scholarship.service';
 import {AuthService} from '../services/auth.service';
+import {Guardian} from '../models/guardian.model';
 import {contactDisplayName} from '../utils/contact-name';
 
 @Component({
@@ -102,6 +103,30 @@ export class DeleteContactDialog implements OnInit {
     this.error = null;
     this.cdr.markForCheck();
 
+    // Checked before anything is deleted: the service refuses to delete the
+    // main parent of a family others are linked to, and by then the students
+    // would already be gone.
+    this.contactService.getGuardians(this.contact.id!).pipe(
+      catchError(() => {
+        this.fail('Failed to delete the contact. Please try again.');
+        return EMPTY;
+      }),
+    ).subscribe(linked => {
+      if (linked.length > 0) {
+        this.fail(linkedMessage(linked));
+        return;
+      }
+      this.deleteEverything();
+    });
+  }
+
+  private fail(message: string): void {
+    this.error = message;
+    this.deleting = false;
+    this.cdr.markForCheck();
+  }
+
+  private deleteEverything(): void {
     // Step 1: Delete Cognito account first (if the contact has one).
     const cognitoDelete$ = this.contact.user_profile_created
       ? this.contactService.adminDeleteUser(this.contact.email!).pipe(
@@ -145,17 +170,24 @@ export class DeleteContactDialog implements OnInit {
       }),
       switchMap(() => this.contactService.deleteContact(this.contact.id!)),
       catchError(() => {
-        this.error = this.contact.user_profile_created
+        this.fail(this.contact.user_profile_created
           ? 'Failed to delete the user account. The contact was not deleted.'
-          : 'Failed to delete the contact. Please try again.';
-        this.deleting = false;
-        this.cdr.markForCheck();
+          : 'Failed to delete the contact. Please try again.');
         return EMPTY;
       })
     ).subscribe(() => {
       this.dialogRef.close(true);
     });
   }
+}
+
+/** Why the main parent of a family with others linked cannot be deleted. */
+function linkedMessage(linked: Guardian[]): string {
+  const names = linked.map(contactDisplayName);
+  const last = names.pop();
+  return names.length > 0
+    ? `${names.join(', ')} and ${last} are linked to this family. Remove the links on the contact page first.`
+    : `${last} is linked to this family. Remove the link on the contact page first.`;
 }
 
 /** "3 documents", "1 reminder", '' for none. */

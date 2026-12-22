@@ -174,4 +174,31 @@ describe('ContactService', () => {
     expect(req.request.body).toEqual({ email: 'a@b.com', group: 'Admins' });
     req.flush({});
   });
+
+  it('manages the extra parents of a family, clearing the summary cache on each write', () => {
+    const url = `${base}/contacts/m/guardians`;
+    service.getGuardians('m').subscribe();
+    expect(httpMock.expectOne(url).request.method).toBe('GET');
+
+    const writes: [() => void, string, string, unknown][] = [
+      [() => service.addGuardian('m', { contact_id: 'x' }).subscribe(), url, 'POST', { contact_id: 'x' }],
+      [() => service.updateGuardian('m', 'x', { relationship: 'Aunt' }).subscribe(), `${url}/x`, 'PUT', { relationship: 'Aunt' }],
+      [() => service.removeGuardian('m', 'x').subscribe(), `${url}/x`, 'DELETE', null],
+    ];
+    for (const [write, target, method, body] of writes) {
+      service.getContactsSummary().subscribe();
+      httpMock.expectOne(`${base}/contacts?view=summary`).flush([{ id: 'c-1' }]);
+      write();
+      const req = httpMock.expectOne(target);
+      expect(req.request.method).toBe(method);
+      expect(req.request.body).toEqual(body);
+      req.flush({ id: 'x' });
+      const seen: Contact[][] = [];
+      service.getContactsSummary().subscribe((c) => seen.push(c));
+      expect(seen).toEqual([]);
+      httpMock.expectOne(`${base}/contacts?view=summary`).flush([]);
+      service.createContact({} as Contact).subscribe();
+      httpMock.expectOne(`${base}/contacts`).flush({});
+    }
+  });
 });

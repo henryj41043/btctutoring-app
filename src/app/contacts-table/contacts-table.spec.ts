@@ -581,4 +581,37 @@ describe('ContactsTable', () => {
       expect(sorted.map(r => r.first_name)).toEqual(['New', 'Old', 'Undated']);
     });
   });
+
+  describe('families with several parents', () => {
+    const rows = [
+      { id: 'm', first_name: 'Ada', last_name: 'Byron', service: 'Tutoring', status: 'Active Client', email: 'a@example.com' },
+      { id: 'x', first_name: 'Will', last_name: 'King', service: 'Tutoring', family_id: 'm', email: 'w@example.com' },
+    ] as Contact[];
+    const load = () => {
+      contactService.getContactsSummary.mockReturnValue(of(rows));
+      const c = build();
+      c.ngOnInit();
+      return c;
+    };
+    const shown = (c: ContactsTable) => data(c).filteredData.map((r) => r.id);
+
+    it('an extra parent follows the family status and is found by the main parent', () => {
+      const c = load();
+      c.onStatusFilterChange(['Active Client']);
+      expect(shown(c)).toEqual(['m', 'x']);
+      c.applyFilter('ada byron');
+      expect(shown(c)).toEqual(['m', 'x']);
+      c.applyFilter('king');
+      expect(shown(c)).toEqual(['x']);
+    });
+
+    it('names the family under the extra parent only', () => {
+      contactService.getContactsSummary.mockReturnValue(of(rows));
+      build();
+      const fixture = TestBed.createComponent(ContactsTable);
+      fixture.detectChanges();
+      const notes = (fixture.nativeElement as HTMLElement).querySelectorAll('.family-note');
+      expect([...notes].map((n) => n.textContent!.trim())).toEqual(['Family of Ada Byron']);
+    });
+  });
 });

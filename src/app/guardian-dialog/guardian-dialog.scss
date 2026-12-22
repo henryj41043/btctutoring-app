@@ -1,0 +1,35 @@
+.guardian-source {
+  margin: 4px 0 16px;
+}
+
+.guardian-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.guardian-wide {
+  display: block;
+  width: 100%;
+}
+
+.guardian-hint {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.dialog-error {
+  margin: 8px 0 0;
+  color: var(--mat-sys-error);
+  font-size: .875rem;
+}
+
+@media (max-width: 560px) {
+  .guardian-grid {
+    grid-template-columns: 1fr;
+  }
+}
