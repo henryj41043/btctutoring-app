@@ -23,7 +23,7 @@ export class BillingEntry {
   /** Summary of the contact's students and packages, e.g. "Pat: Succeed; Sam: Thrive". */
   packages?: string;
   cycle?: string; // 'monthly' | 'semi_monthly' | 'weekly'
-  /** The month's dues in date order: one for monthly, two for semi-monthly, one per week for weekly. */
+  /** The month's dues in date order: the 1st and/or the 15th, or one per week for weekly. */
   dues?: EntryDue[];
   total?: number;
   /** Dollars taken off by the student and sibling discounts together (0 when none). */

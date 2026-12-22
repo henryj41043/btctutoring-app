@@ -59,3 +59,18 @@ export const semiStatement = (over: Partial<Statement> = {}): Statement => state
   ],
   ...over,
 });
+
+/** A monthly family with one child due on the 1st and one on the 15th. */
+export const splitMonthlyStatement = (over: Partial<Statement> = {}): Statement => statement({
+  lines: [
+    statementLine({amount: 259.35, net: 259.35}),
+    statementLine({student_id: 's-2', student_name: 'Kai', amount: 343.9, net: 343.9, due_day: 15}),
+  ],
+  total: 603.25,
+  total_due: 603.25,
+  dues: [
+    statementDue({derived: 259.35, amount: 259.35, paid: true}),
+    statementDue({day: 15, period_start: '2026-07-15', derived: 343.9, amount: 343.9}),
+  ],
+  ...over,
+});

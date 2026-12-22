@@ -4,7 +4,7 @@ import {
 } from './statement-view';
 import {EntryDue} from '../models/billing-entry.model';
 import {StatementDue} from '../models/statement.model';
-import {semiStatement, statement, statementDue, statementLine} from '../../testing/statement.fixture';
+import {semiStatement, splitMonthlyStatement, statement, statementDue, statementLine} from '../../testing/statement.fixture';
 import {LineFlag, StatementLine} from '../models/statement.model';
 
 describe('statement-view', () => {
@@ -176,11 +176,20 @@ describe('statement-view', () => {
       expect(entry.total).toBe(362.01);
     });
 
-    it('ignores a 15th due on a monthly statement', () => {
+    it('shows both dues of a monthly family with a child billed on the 15th', () => {
+      const entry = toBillingEntry(splitMonthlyStatement());
+      expect(entry.dues).toEqual([
+        due({derived: 259.35, amount: 259.35, paid: true}),
+        due({period_start: '2026-07-15', label: '15th', derived: 343.9, amount: 343.9}),
+      ]);
+      expect(entry.total).toBe(603.25);
+    });
+
+    it('shows the 15th alone when every child of a monthly family is billed then', () => {
       const entry = toBillingEntry(statement({
-        dues: [statementDue(), statementDue({day: 15, derived: 50, amount: 50, override: 5, paid: true})],
+        dues: [statementDue({day: 15, period_start: '2026-07-15'})],
       }));
-      expect(entry.dues).toHaveLength(1);
+      expect(entry.dues).toEqual([due({period_start: '2026-07-15', label: '15th'})]);
       expect(entry.total).toBe(362);
     });
 

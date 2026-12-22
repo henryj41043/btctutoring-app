@@ -116,11 +116,13 @@ export function statementPackages(statement: Statement): string {
   return seen.join('; ');
 }
 
-/** The dues a cycle shows: monthly the 1st, semi-monthly the 1st and 15th, weekly every one. */
+/**
+ * The dues a cycle shows: weekly every one, otherwise the 1st and the 15th as
+ * the service sent them (a monthly family has a 15th when a child is billed then).
+ */
 function duesOf(statement: Statement): StatementDue[] {
   if (statement.cycle === 'weekly') return statement.dues ?? [];
-  const days = statement.cycle === 'semi_monthly' ? [1, 15] : [1];
-  return days
+  return [1, 15]
     .map(day => (statement.dues ?? []).find(d => d.day === day))
     .filter((d): d is StatementDue => !!d);
 }
