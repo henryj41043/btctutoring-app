@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 type Share = { from_month: string; kind: 'percent' | 'fixed'; value: number };
-type Row = Record<string, string | undefined> & { billing_shares?: Share[] };
+type Row = Record<string, string | undefined> & { billing_shares?: Share[]; family_emails?: boolean };
 
 /** What the mock recorded of the calls that change something. */
 interface Seen {
@@ -81,7 +81,7 @@ async function mockApi(page: Page, contacts: Row[]): Promise<Seen> {
       }
       const row = contacts.find((c) => c['id'] === id)!;
       if (request.method() === 'DELETE') delete row['family_id'];
-      else row['relationship'] = body['relationship'];
+      else Object.assign(row, { relationship: body['relationship'], family_emails: body.family_emails });
       return route.fulfill({ json: { id } });
     }
     if (path === '/contacts') {
@@ -124,17 +124,29 @@ test('a second parent is added, opened, and removed from the family', async ({ p
   await dialog.getByLabel('Last Name').fill('Reed');
   await dialog.getByLabel('Email Address').fill('jordan@example.com');
   await dialog.getByLabel('Relationship').fill('Father');
+  await dialog.getByRole('checkbox', { name: "Also email them the family's session notes" }).check();
   await page.screenshot({ path: test.info().outputPath('dialog.png') });
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
   const row = page.locator('.guardian-row');
   await expect(row).toContainText('Father');
+  await expect(row).toContainText('Gets the session notes');
   await page.screenshot({ path: test.info().outputPath('main.png') });
+
+  // The session notes can be turned off again from Edit.
+  await row.getByRole('button', { name: 'Edit Jordan Reed' }).click();
+  const notes = dialog.getByRole('checkbox', { name: "Also email them the family's session notes" });
+  await expect(notes).toBeChecked();
+  await notes.uncheck();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).not.toContainText('session notes');
 
   // Straight to their page: the page must show Jordan, not Casey.
   await row.getByRole('button', { name: 'Jordan Reed', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts\/new$/);
   await expect(page.locator('.family-banner')).toContainText('Father in the family of Casey Lee');
+  await expect(page.locator('.family-banner')).toContainText('new emails are on that page');
   await expect(page.getByLabel('First Name')).toHaveValue('Jordan');
   await expect(page.getByRole('heading', { name: 'Students' })).toBeHidden();
   await page.screenshot({ path: test.info().outputPath('extra.png') });

@@ -193,7 +193,7 @@ describe('ContactService', () => {
 
     const writes: [() => void, string, string, unknown][] = [
       [() => service.addGuardian('m', { contact_id: 'x' }).subscribe(), url, 'POST', { contact_id: 'x' }],
-      [() => service.updateGuardian('m', 'x', { relationship: 'Aunt' }).subscribe(), `${url}/x`, 'PUT', { relationship: 'Aunt' }],
+      [() => service.updateGuardian('m', 'x', { relationship: 'Aunt', family_emails: true }).subscribe(), `${url}/x`, 'PUT', { relationship: 'Aunt', family_emails: true }],
       [() => service.removeGuardian('m', 'x').subscribe(), `${url}/x`, 'DELETE', null],
     ];
     for (const [write, target, method, body] of writes) {

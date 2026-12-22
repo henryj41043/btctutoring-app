@@ -81,10 +81,15 @@
       <input matInput formControlName="relationship" maxlength="40" placeholder="Father, Grandmother…"
              autocomplete="off">
     </mat-form-field>
+    <mat-checkbox formControlName="family_emails">Also email them the family's session notes</mat-checkbox>
+    @if (noEmail) {
+      <p class="guardian-hint">
+        {{name}} has no email address yet. Add one on their contact page and the notes will reach them.
+      </p>
+    }
     @if (data.mode === 'add') {
       <p class="guardian-hint">
-        The main parent still gets the whole bill and the family emails. To divide the bill, set this person's
-        share after adding them.
+        The main parent still gets the whole bill. To divide the bill, set this person's share after adding them.
       </p>
     }
   }

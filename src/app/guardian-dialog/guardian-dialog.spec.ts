@@ -65,8 +65,17 @@ describe('GuardianDialog', () => {
       c.confirm();
       expect(contactService.addGuardian).toHaveBeenCalledWith('m', {
         first_name: 'Will', last_name: '', email: 'w@example.com', phone_number: '', relationship: 'Father',
+        family_emails: false,
       });
       expect(dialogRef.close).toHaveBeenCalledWith(true);
+    });
+
+    it('can have the new person also get the session notes', () => {
+      const c = build(data);
+      expect(text()).toContain("Also email them the family's session notes");
+      c.form.patchValue({ first_name: 'Will', family_emails: true });
+      c.confirm();
+      expect(contactService.addGuardian.mock.calls[0][1].family_emails).toBe(true);
     });
 
     it('needs a name and a valid email first', () => {
@@ -88,7 +97,8 @@ describe('GuardianDialog', () => {
       expect(c.error).toBe('Pick a contact.');
       c.form.patchValue({ contact_id: 'o', email: 'left-over', relationship: 'Aunt' });
       c.confirm();
-      expect(contactService.addGuardian).toHaveBeenCalledWith('m', { contact_id: 'o', relationship: 'Aunt' });
+      expect(contactService.addGuardian).toHaveBeenCalledWith(
+        'm', { contact_id: 'o', relationship: 'Aunt', family_emails: false });
     });
 
     it('offers only people who could join: no staff, no applicants, nobody already in a family', () => {
@@ -137,7 +147,8 @@ describe('GuardianDialog', () => {
 
   it('tells whoever adds a parent how the bill gets divided', () => {
     build({ mode: 'add', familyId: 'm' });
-    expect(text()).toContain('The main parent still gets the whole bill');
+    expect(text()).toContain('The main parent still gets the whole bill.');
+    expect(text()).not.toContain('family emails');
     expect(text()).toContain("set this person's share after adding them");
   });
 
@@ -253,8 +264,23 @@ describe('GuardianDialog', () => {
     expect(contactService.getContactsSummary).not.toHaveBeenCalled();
     c.form.patchValue({ relationship: 'Stepfather' });
     c.confirm();
-    expect(contactService.updateGuardian).toHaveBeenCalledWith('m', 'x', { relationship: 'Stepfather' });
+    expect(contactService.updateGuardian).toHaveBeenCalledWith(
+      'm', 'x', { relationship: 'Stepfather', family_emails: false });
     expect(dialogRef.close).toHaveBeenCalledWith(true);
+  });
+
+  it('edit turns the session notes on or off, starting from what is saved', () => {
+    const c = build({ mode: 'edit', familyId: 'm', guardian: { ...will, email: 'w@example.com', family_emails: true } });
+    expect(c.form.value.family_emails).toBe(true);
+    expect(text()).not.toContain('no email address');
+    c.form.patchValue({ family_emails: false });
+    c.confirm();
+    expect(contactService.updateGuardian).toHaveBeenCalledWith('m', 'x', { relationship: 'Father', family_emails: false });
+  });
+
+  it('warns that someone without an email address cannot be sent the notes yet', () => {
+    build({ mode: 'edit', familyId: 'm', guardian: will });
+    expect(text()).toContain('Will King has no email address yet');
   });
 
   it('remove unlinks and says the contact is kept', () => {

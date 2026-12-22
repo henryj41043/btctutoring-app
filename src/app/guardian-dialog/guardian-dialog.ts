@@ -4,6 +4,7 @@ import {HttpErrorResponse} from '@angular/common/http';
 import {FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButtonModule} from '@angular/material/button';
 import {MatButtonToggleModule} from '@angular/material/button-toggle';
+import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
@@ -37,8 +38,8 @@ const EMAIL_TAKEN = 'A contact with this email already exists.';
 
 /**
  * Adds someone to a family (a new person, or a contact already in the Hub),
- * changes how they relate to it, sets what they pay of its bill, or unlinks
- * them. Makes the call itself and closes with true when something changed.
+ * changes how they relate to it and whether they get its session notes, sets
+ * what they pay of its bill, or unlinks them. Makes the call itself and closes with true when something changed.
  */
 @Component({
   selector: 'app-guardian-dialog',
@@ -48,6 +49,7 @@ const EMAIL_TAKEN = 'A contact with this email already exists.';
     MatDialogModule,
     MatButtonModule,
     MatButtonToggleModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatProgressSpinnerModule,
@@ -80,7 +82,10 @@ export class GuardianDialog implements OnInit {
     email: ['', optionalEmailValidator],
     phone_number: ['', phoneValidator],
     relationship: [this.data.guardian?.relationship ?? '', Validators.maxLength(40)],
+    family_emails: [this.data.guardian?.family_emails === true],
   });
+  /** The notes can only reach someone with an email address (added on their own page). */
+  protected readonly noEmail: boolean = !!this.data.guardian && !this.data.guardian.email;
 
   /** The month we are in: a share can start now or later, never in a closed month. */
   private readonly thisMonth: string = monthKeyOf(new Date());
@@ -159,6 +164,7 @@ export class GuardianDialog implements OnInit {
   private request(): Observable<unknown> | null {
     const {contact_id, ...person} = this.form.value as AddGuardianRequest;
     const relationship = person.relationship ?? '';
+    const family_emails = person.family_emails === true;
     const {familyId, guardian, mode} = this.data;
     if (mode === 'remove') {
       return this.contactService.removeGuardian(familyId, guardian!.id);
@@ -171,11 +177,13 @@ export class GuardianDialog implements OnInit {
       return null;
     }
     if (mode === 'edit') {
-      return this.contactService.updateGuardian(familyId, guardian!.id, {relationship});
+      return this.contactService.updateGuardian(familyId, guardian!.id, {relationship, family_emails});
     }
     if (this.source === 'existing') {
       this.error = contact_id ? '' : 'Pick a contact.';
-      return contact_id ? this.contactService.addGuardian(familyId, {contact_id, relationship}) : null;
+      return contact_id
+        ? this.contactService.addGuardian(familyId, {contact_id, relationship, family_emails})
+        : null;
     }
     this.error = person.first_name?.trim() || person.last_name?.trim() ? '' : 'Enter a name.';
     if (this.error || this.form.invalid) {

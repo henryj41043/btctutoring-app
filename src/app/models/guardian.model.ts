@@ -20,6 +20,8 @@ export interface Guardian {
   relationship: string;
   /** Oldest first; empty or absent when they pay no part of the bill. */
   billing_shares?: BillingShare[];
+  /** Also gets the family's session notes (the main parent always does). */
+  family_emails?: boolean;
 }
 
 /** Links `contact_id` to a family, or creates a new person in it. */
@@ -30,4 +32,5 @@ export interface AddGuardianRequest {
   email?: string;
   phone_number?: string;
   relationship?: string;
+  family_emails?: boolean;
 }

@@ -21,6 +21,9 @@
                        [options]="contactOptions"
                        [(ngModel)]="selectedContactId"
                        name="contact"/>
+    @if (filedUnder) {
+      <p class="discard-hint">It will be filed on the family's page: {{filedUnder}}.</p>
+    }
   } @else {
     <p class="discard-hint">
       This removes the email for good — re-forwarding the same message will

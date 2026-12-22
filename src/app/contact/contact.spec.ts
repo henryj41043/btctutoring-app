@@ -2351,6 +2351,8 @@ describe('Contact', () => {
       const { el } = render(extra(), 'x');
       const banner = el.querySelector('.family-banner')!;
       expect(banner.textContent!.replace(/\s+/g, ' ')).toContain('Father in the family of Ada Lovelace');
+      expect(banner.textContent!.replace(/\s+/g, ' ')).toContain(
+        'Status, students, billing and new emails are on that page.');
       expect(el.querySelector('app-contact-guardians')).toBeNull();
       for (const section of ['.contact-tutoring', '.contact-billing', '.contact-onboarding']) {
         expect(hidden(el, section)).toBe(true);

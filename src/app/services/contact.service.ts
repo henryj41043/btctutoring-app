@@ -92,7 +92,7 @@ export class ContactService {
       .pipe(tap(() => (this.summaryCache = null)));
   }
 
-  updateGuardian(familyId: string, id: string, change: {relationship: string}): Observable<{id: string}> {
+  updateGuardian(familyId: string, id: string, change: {relationship: string; family_emails: boolean}): Observable<{id: string}> {
     return this.httpClient
       .put<{id: string}>(`${this.guardiansUrl(familyId)}/${id}`, change)
       .pipe(tap(() => (this.summaryCache = null)));

@@ -69,6 +69,28 @@ describe('AssignEmailDialog', () => {
     expect(c['contactName']({ id: 'c-w', last_name: 'Lastonly' } as Contact)).toBe('Lastonly');
   });
 
+  it('says where the email goes when the chosen contact is an extra parent', () => {
+    build({
+      contacts: [
+        { id: 'c-main', first_name: 'Casey', last_name: 'Lee' },
+        { id: 'c-extra', first_name: 'Jordan', last_name: 'Reed', family_id: 'c-main' },
+        { id: 'c-lost', first_name: 'Will', last_name: 'King', family_id: 'c-gone' },
+      ] as Contact[],
+    });
+    const fixture = TestBed.createComponent(AssignEmailDialog);
+    const c = fixture.componentInstance as unknown as { selectedContactId: string; filedUnder: string };
+    expect(c.filedUnder).toBe('');
+    c.selectedContactId = 'c-main';
+    expect(c.filedUnder).toBe('');
+    c.selectedContactId = 'c-lost';
+    expect(c.filedUnder).toBe('the main parent');
+    c.selectedContactId = 'c-extra';
+    expect(c.filedUnder).toBe('Casey Lee');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      "It will be filed on the family's page: Casey Lee.");
+  });
+
   it('assign requires a selected contact', () => {
     const c = build();
     c.confirm();

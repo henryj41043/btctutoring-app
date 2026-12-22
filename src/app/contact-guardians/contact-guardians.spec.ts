@@ -63,6 +63,18 @@ describe('ContactGuardians', () => {
     expect(rows[1]).not.toContain('From');
   });
 
+  it('says who also gets the session notes', () => {
+    contactService.getGuardians.mockReturnValue(of([
+      { ...will, family_emails: true },
+      { ...will, id: 'y', email: '', family_emails: true },
+      { ...will, id: 'z' },
+    ]));
+    const rows = [...host(build()).querySelectorAll('.guardian-row')].map(row => row.textContent!);
+    expect(rows[0]).toContain('Gets the session notes');
+    expect(rows[1]).toContain('Session notes: no email address yet');
+    expect(rows[2]).not.toContain('ession notes');
+  });
+
   it('says so when there is nobody else, or when the list cannot be loaded', () => {
     contactService.getGuardians.mockReturnValue(of([]));
     expect(host(build()).textContent).toContain('No other parents or guardians.');

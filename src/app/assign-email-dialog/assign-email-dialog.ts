@@ -72,6 +72,19 @@ export class AssignEmailDialog {
       .map(c => ({value: c.id!, label: this.contactName(c)}));
   }
 
+  /**
+   * A family's mail is kept on its main parent's page: when the chosen
+   * contact is an extra parent, the name of the page the email goes to.
+   */
+  protected get filedUnder(): string {
+    const familyId = this.data.contacts.find(c => c.id === this.selectedContactId)?.family_id;
+    if (!familyId) {
+      return '';
+    }
+    const main = this.data.contacts.find(c => c.id === familyId);
+    return main ? this.contactName(main) : 'the main parent';
+  }
+
   protected contactName(contact: Contact): string {
     return contactDisplayName(contact);
   }

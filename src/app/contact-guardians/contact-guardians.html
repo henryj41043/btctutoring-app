@@ -27,6 +27,9 @@
           @for (line of shareLines(guardian); track line) {
             <span>{{line}}</span>
           }
+          @if (guardian.family_emails) {
+            <span>{{guardian.email ? 'Gets the session notes' : 'Session notes: no email address yet'}}</span>
+          }
         </div>
       </div>
       <button matIconButton type="button" (click)="openDialog('share', guardian)"
@@ -34,7 +37,7 @@
         <mat-icon>call_split</mat-icon>
       </button>
       <button matIconButton type="button" (click)="openDialog('edit', guardian)"
-              matTooltip="Edit relationship" [attr.aria-label]="'Edit ' + nameOf(guardian)">
+              matTooltip="Edit relationship and emails" [attr.aria-label]="'Edit ' + nameOf(guardian)">
         <mat-icon>edit</mat-icon>
       </button>
       <button matIconButton type="button" (click)="openDialog('remove', guardian)"
