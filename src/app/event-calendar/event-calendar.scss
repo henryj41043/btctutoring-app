@@ -43,9 +43,17 @@
   flex-wrap: wrap;
 }
 
-/* Tutor/student filter — kept compact so the header row doesn't wrap. */
+/* Tutor picker + tutor/student filter — kept compact so the header row doesn't wrap. */
+.cal-tutor {
+  width: 190px;
+}
+
 .cal-search {
   width: 200px;
+}
+
+.cal-tutor,
+.cal-search {
 
   .mat-mdc-text-field-wrapper {
     height: 44px;

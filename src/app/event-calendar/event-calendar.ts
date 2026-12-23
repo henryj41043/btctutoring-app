@@ -52,6 +52,8 @@ import {EventColor} from 'calendar-utils';
 import {SessionStatus} from '../enums/session-status.enum';
 import {SessionType} from '../enums/session-type.enum';
 import {UserGroup} from '../enums/user-group.enum';
+import {MatSelectModule} from '@angular/material/select';
+import {calendarTutorOptions, TutorOption} from '../utils/calendar-tutors';
 
 const colors: Record<string, EventColor> = {
   red: {
@@ -109,6 +111,7 @@ const colors: Record<string, EventColor> = {
     MatTableModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatSelectModule,
   ],
   templateUrl: './event-calendar.html',
   styleUrl: './event-calendar.scss',
@@ -178,6 +181,17 @@ export class EventCalendar implements OnInit {
   // Display-only tutor/student filter (case-insensitive contains). The
   // fetched-month cache is untouched; clearing the box shows everything.
   protected filterText: string = '';
+
+  // The tutor picked from the list, by contact id ('' = all tutors). Unlike
+  // the search box it cannot confuse two tutors with one first name, or a
+  // tutor with a student of the same last name (client 2026-12-22).
+  tutorFilter: string = '';
+  /** The picker's choices: every tutor seen on this calendar, in name order. */
+  tutorOptions: TutorOption[] = [];
+  // Tutor id -> the name on their sessions. Only grows while the page is
+  // open, so a picked tutor stays in the list through months and reloads
+  // that hold none of their sessions.
+  private seenTutors = new Map<string, string>();
 
   // Cancels in-flight HTTP work when the user navigates away.
   private destroyRef: DestroyRef = inject(DestroyRef);
@@ -283,9 +297,33 @@ export class EventCalendar implements OnInit {
       const byId = new Map(this.allSessions.map(s => [s.id, s]));
       sessions.forEach(s => byId.set(s.id, s));
       this.allSessions = [...byId.values()];
+      sessions.forEach(s => {
+        if (s.tutor_id) {
+          this.seenTutors.set(s.tutor_id, s.tutor_name ?? '');
+        }
+      });
+      this.rebuildTutorOptions();
       this.rebuildEvents();
       this.cdr.markForCheck();
     });
+  }
+
+  /** Admins and lead tutors see more than one tutor's sessions. */
+  get showTutorPicker(): boolean {
+    return this.authService.isAdmin() || this.authService.isLead();
+  }
+
+  /** Shows only the picked tutor's sessions ('' = everyone) and re-renders. */
+  applyTutorFilter(tutorId: string): void {
+    this.tutorFilter = tutorId ?? '';
+    // The open-day list would otherwise keep showing filtered-out events.
+    this.activeDayIsOpen = false;
+    this.rebuildEvents();
+    this.cdr.markForCheck();
+  }
+
+  private rebuildTutorOptions(): void {
+    this.tutorOptions = calendarTutorOptions(this.seenTutors, this.contacts);
   }
 
   /** Filters the visible events by tutor or student name and re-renders. */
@@ -344,6 +382,7 @@ export class EventCalendar implements OnInit {
     ).subscribe(contacts => {
       this.contacts = contacts as Contact[];
       this.admins = (contacts as Contact[]).filter(c => c.user_group === UserGroup.ADMINS);
+      this.rebuildTutorOptions();
       this.cdr.markForCheck();
     });
   }
@@ -386,12 +425,15 @@ export class EventCalendar implements OnInit {
   }
 
   private reminderMatchesFilter(reminder: Reminder): boolean {
+    // A reminder belongs to no tutor: picking one shows only their sessions.
+    if (this.tutorFilter) return false;
     if (!this.filterText) return true;
     const haystack = `${reminder.title ?? ''} ${reminder.message ?? ''}`.toLowerCase();
     return haystack.includes(this.filterText);
   }
 
   private matchesFilter(session: Session): boolean {
+    if (this.tutorFilter && session.tutor_id !== this.tutorFilter) return false;
     if (!this.filterText) return true;
     const haystack = `${session.tutor_name ?? ''} ${session.student_name ?? ''}`.toLowerCase();
     return haystack.includes(this.filterText);

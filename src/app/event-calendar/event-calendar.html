@@ -17,6 +17,19 @@
   </span>
 
   <div class="cal-actions">
+    <!-- Picks one tutor by their account, so two tutors with the same first
+         name (or a student with a tutor's last name) never mix. -->
+    @if (showTutorPicker) {
+      <mat-form-field appearance="outline" class="cal-tutor" subscriptSizing="dynamic">
+        <mat-label>Tutor</mat-label>
+        <mat-select [value]="tutorFilter" (selectionChange)="applyTutorFilter($event.value)">
+          <mat-option value="">All tutors</mat-option>
+          @for (tutor of tutorOptions; track tutor.id) {
+            <mat-option [value]="tutor.id">{{tutor.label}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
     <mat-form-field appearance="outline" class="cal-search" subscriptSizing="dynamic">
       <mat-label>Search</mat-label>
       <input matInput #calSearch placeholder="Tutor or student"

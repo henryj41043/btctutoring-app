@@ -29,6 +29,7 @@ describe('EventCalendar', () => {
   const contactService = { getContactsSummary: jest.fn() };
   const authService = {
     isAdmin: () => isAdmin,
+    loggedIn: () => true,
     isLead: () => (groups ?? []).includes('LeadTutors'),
     isTutorLike: () => (groups ?? []).includes('Tutors') || (groups ?? []).includes('LeadTutors'),
     isSupportStaff: () => (groups ?? []).includes('SupportStaff'),
@@ -475,6 +476,147 @@ describe('EventCalendar', () => {
       c.onViewDateChange(); // months already cached — rebuild only
       expect(c.events).toHaveLength(1);
       expect(sessionsService.getAllSessions).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('tutor picker', () => {
+    // Two tutors share a first name, and a student has a tutor's last name:
+    // neither can be told apart by typing a name.
+    const at = (day: string) => ({
+      type: SessionType.TUTORING,
+      status: SessionStatus.PENDING,
+      start_datetime: `2026-06-${day}T09:00:00`,
+      end_datetime: `2026-06-${day}T10:00:00`,
+    });
+    const sessions = [
+      { ...at('01'), id: 's-1', tutor_id: 't-lee', tutor_name: 'Casey L.', student_name: 'Pat Young' },
+      { ...at('02'), id: 's-2', tutor_id: 't-reed', tutor_name: 'Casey R.', student_name: 'Sam Lee' },
+      { ...at('03'), id: 's-3', tutor_id: 't-king', tutor_name: 'Will', student_name: 'Kai Stone' },
+      { ...at('04'), id: 's-4', tutor_id: 't-lee', tutor_name: 'Casey L.', type: SessionType.ADMIN },
+    ] as Session[];
+    const staff = [
+      { id: 't-lee', first_name: 'Casey', last_name: 'Lee' },
+      { id: 't-reed', first_name: 'Casey', last_name: 'Reed' },
+      { id: 't-king', first_name: 'Will', last_name: 'King' },
+      { id: 'c-parent', first_name: 'Jordan', last_name: 'Reed' },
+    ];
+    const ids = (c: EventCalendar) => c.events.map(e => (e.meta as Session).id);
+
+    const asAdmin = (): EventCalendar => {
+      sessionsService.getAllSessions.mockReturnValue(of(sessions));
+      contactService.getContactsSummary.mockReturnValue(of(staff));
+      const c = build();
+      c.ngOnInit();
+      return c;
+    };
+
+    it('lists the tutors on the calendar by full name, in name order', () => {
+      const c = asAdmin();
+      expect(c.tutorOptions).toEqual([
+        { id: 't-lee', label: 'Casey Lee' },
+        { id: 't-reed', label: 'Casey Reed' },
+        { id: 't-king', label: 'Will King' },
+      ]);
+    });
+
+    it('shows exactly the picked tutor, whatever the names are', () => {
+      const c = asAdmin();
+      c.applyTutorFilter('t-lee');
+      expect(ids(c)).toEqual(['s-1', 's-4']);
+      c.applyTutorFilter('t-reed');
+      expect(ids(c)).toEqual(['s-2']);
+    });
+
+    it('"All tutors" shows everything again', () => {
+      const c = asAdmin();
+      c.applyTutorFilter('t-lee');
+      c.applyTutorFilter('');
+      expect(ids(c)).toEqual(['s-1', 's-2', 's-3', 's-4']);
+    });
+
+    it('narrows further with the search box', () => {
+      const c = asAdmin();
+      c.applyTutorFilter('t-lee');
+      c.applyFilter('pat');
+      expect(ids(c)).toEqual(['s-1']);
+    });
+
+    it('collapses the open day when the tutor changes', () => {
+      const c = asAdmin();
+      c.activeDayIsOpen = true;
+      c.applyTutorFilter('t-lee');
+      expect(c.activeDayIsOpen).toBe(false);
+    });
+
+    it('leaves the reminders out while a tutor is picked', () => {
+      reminderService.getReminders.mockReturnValue(of([
+        { id: 'r-1', title: 'Call back', date: '2026-06-02' },
+      ] as Reminder[]));
+      const c = asAdmin();
+      expect(c.events.some(e => c.isReminderEvent(e))).toBe(true);
+      c.applyTutorFilter('t-lee');
+      expect(c.events.some(e => c.isReminderEvent(e))).toBe(false);
+      c.applyTutorFilter('');
+      expect(c.events.some(e => c.isReminderEvent(e))).toBe(true);
+    });
+
+    it('keeps the choice and its name after a reload that has none of their sessions', () => {
+      const c = asAdmin();
+      c.applyTutorFilter('t-king');
+      sessionsService.getAllSessions.mockReturnValue(of(sessions.slice(0, 2)));
+      afterClosed = { id: 's-1' };
+      c.openCreateSessionDialog(); // a save forces a fresh load
+      expect(c.tutorFilter).toBe('t-king');
+      expect(c.tutorOptions.map(o => o.label)).toContain('Will King');
+      expect(c.events).toHaveLength(0);
+    });
+
+    it('names a tutor as their sessions do when their contact is not loaded', () => {
+      isAdmin = false;
+      groups = ['LeadTutors'];
+      contactId = 't-lee';
+      sessionsService.getTeamSessions.mockReturnValue(of(sessions.slice(0, 2)));
+      contactService.getContactsSummary.mockClear();
+      const c = build();
+      c.ngOnInit();
+      expect(c.showTutorPicker).toBe(true);
+      expect(c.tutorOptions).toEqual([
+        { id: 't-lee', label: 'Casey L.' },
+        { id: 't-reed', label: 'Casey R.' },
+      ]);
+      expect(contactService.getContactsSummary).not.toHaveBeenCalled();
+    });
+
+    it('is offered to admins and lead tutors only', () => {
+      expect(asAdmin().showTutorPicker).toBe(true);
+      isAdmin = false;
+      groups = ['Tutors'];
+      sessionsService.getSessionsByTutor.mockReturnValue(of([]));
+      expect(build().showTutorPicker).toBe(false);
+      groups = ['SupportStaff'];
+      expect(build().showTutorPicker).toBe(false);
+    });
+
+    it('renders the picker with its options for an admin', async () => {
+      sessionsService.getAllSessions.mockReturnValue(of(sessions));
+      contactService.getContactsSummary.mockReturnValue(of(staff));
+      build();
+      const fixture = TestBed.createComponent(EventCalendar);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const select = fixture.nativeElement.querySelector('.cal-tutor mat-select');
+      expect(select).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.cal-tutor mat-label').textContent).toContain('Tutor');
+    });
+
+    it('renders no picker for a plain tutor', () => {
+      isAdmin = false;
+      groups = ['Tutors'];
+      sessionsService.getSessionsByTutor.mockReturnValue(of([]));
+      build();
+      const fixture = TestBed.createComponent(EventCalendar);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.cal-tutor')).toBeNull();
     });
   });
 
